@@ -97,8 +97,8 @@ const skills = [
       </ol>
       {
         about.resume && (
-          <a class="resume" href={withBase(about.resume)} download>
-            Download résumé (PDF) <Icon name="download" inline />
+          <a class="resume" href={about.resume} target="_blank" rel="noopener noreferrer">
+            View résumé (PDF) <Icon name="external" inline />
           </a>
         )
       }

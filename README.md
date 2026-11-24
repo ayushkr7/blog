@@ -5,34 +5,36 @@ Pagefind search pop-up, light/dark themes and a single 768px breakpoint.
 
 ## Commands
 
-| Command                | What it does                                                                             |
-| ---------------------- | ---------------------------------------------------------------------------------------- |
-| `npm install`          | Install dependencies                                                                     |
-| `npm run dev`          | Dev server at `localhost:4321/ayushkumar-dev/` (search shows a notice — no index in dev) |
-| `npm run build`        | `astro check` → `astro build` → `pagefind --site dist` (static output in `dist/`)        |
-| `npm run preview`      | Serve `dist/` locally — use this to try search                                           |
-| `npm run format`       | Format every file with Prettier                                                          |
-| `npm run format:check` | Check formatting without changing any files (useful in CI)                               |
+| Command                | What it does                                                                      |
+| ---------------------- | --------------------------------------------------------------------------------- |
+| `npm install`          | Install dependencies                                                              |
+| `npm run dev`          | Dev server at `localhost:4321` (search shows a notice — no index in dev)          |
+| `npm run build`        | `astro check` → `astro build` → `pagefind --site dist` (static output in `dist/`) |
+| `npm run preview`      | Serve `dist/` locally — use this to try search                                    |
+| `npm run format`       | Format every file with Prettier                                                   |
+| `npm run format:check` | Check formatting without changing any files (useful in CI)                        |
 
 Requires Node 20.3+ (Node 22 recommended). `@astrojs/language-server` is pinned via `overrides` in `package.json` so
 `astro check` keeps working on Node < 20.19; you can remove the override once you're on Node 22.
 
 ## Deploying
 
-`.github/workflows/deploy.yml` runs on every push to `main` and every pull request, on Node 24: `npm ci`, the Prettier
-check, then `npm run build` (type check, build and search index). Pushes to `main` are then deployed to GitHub Pages;
-pull requests are only checked.
+The site is served at **https://krayush.com** from Cloudflare (Workers & Pages), which builds and deploys it on every
+push to `main` and creates a preview deployment for every other branch.
 
-The site is served at **https://ayushkr7.github.io/ayushkumar-dev/**. Because that is a sub-path, `astro.config.mjs`
-sets `base: '/ayushkumar-dev'`, and every internal link and file in `public/` goes through `withBase()` from
-`src/lib/url.ts`. Use it for any new link, e.g. `href={withBase('/blog/')}`. `base` must match the repository name.
+One-time setup in the Cloudflare dashboard:
 
-One-time setup on GitHub: **Settings → Pages → Build and deployment → Source:** choose **GitHub Actions**. GitHub
-Pages needs a public repository, or a paid plan for a private one.
+1. **Workers & Pages → Create → Pages → Connect to Git**, and pick this repository.
+2. Build settings: framework preset **Astro**, build command `npm run build`, build output directory `dist`. Add the
+   environment variable `NODE_VERSION` = `24`.
+3. After the first deploy: open the project → **Custom domains → Set up a custom domain**, and add `krayush.com` (and
+   `www.krayush.com` if you want it). Because the domain is registered with Cloudflare, the DNS records are created
+   for you. To send `www` to the bare domain, add a redirect rule under the domain's **Rules → Redirect Rules**.
 
-To move to a custom domain later: set `site` to the domain and remove `base` in `astro.config.mjs`, update the sitemap
-URL in `public/robots.txt`, then add the domain under Settings → Pages and point its DNS at GitHub Pages
-([GitHub's guide](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site)).
+The site is served from the domain root, so `astro.config.mjs` has no `base`. Internal links still go through
+`withBase()` from `src/lib/url.ts` (it returns the path unchanged today); keep using it for new links, e.g.
+`href={withBase('/blog/')}`. If the domain changes, update `site` in `astro.config.mjs` and the sitemap URL in
+`public/robots.txt`.
 
 ## Where things live
 
@@ -76,8 +78,8 @@ URL in `public/robots.txt`, then add the domain under Settings → Pages and poi
 ## Placeholders to replace
 
 Personal details come from the public GitHub profile ([github.com/ayushkr7](https://github.com/ayushkr7)) and a
-LinkedIn profile export: name, role, bio, location, portrait, experience, projects, email and social links.
-`public/resume.pdf` is generated from the same data. Anything neither source had is a placeholder in
+LinkedIn profile export: name, role, bio, location, portrait, experience, projects, email and social links. The
+résumé is a PDF on Google Drive, linked from `resume` in `src/data/about.ts`. Anything neither source had is a placeholder in
 `[square brackets]`, so every page still looks finished. Replace these before you deploy:
 
 - In `src/data/about.ts`: the summaries of the two Victoria’s Secret & Co. roles in `experience`

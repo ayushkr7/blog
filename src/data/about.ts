@@ -40,7 +40,7 @@ export interface About {
   languages: string[];
   email: string;
   social: { github?: string; linkedin?: string; x?: string; mastodon?: string };
-  /** Path to a file in public/, e.g. "/resume.pdf". Leave undefined to hide the download link. */
+  /** URL of the résumé, opened in a new tab. Leave undefined to hide the link. */
   resume?: string;
 }
 
@@ -93,5 +93,5 @@ export const about: About = {
     linkedin: 'https://www.linkedin.com/in/krayush-ak/',
     x: 'https://x.com/krayush_ak',
   },
-  resume: '/resume.pdf',
+  resume: 'https://drive.google.com/file/d/1_6msYPRRkX7JjlTdbw3tSetnErPH-haD/view?usp=sharing',
 };

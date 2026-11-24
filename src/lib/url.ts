@@ -1,8 +1,7 @@
 /**
- * GitHub Pages serves the site from a sub-path (`base` in astro.config.mjs, e.g. /ayushkumar-dev), so every
- * internal link and every file in public/ needs that prefix. Write root-relative paths through withBase():
- *   withBase('/blog/')  →  '/ayushkumar-dev/blog/'
- * With no `base` (a custom domain), it returns the path unchanged.
+ * Prefixes a root-relative path with `base` from astro.config.mjs. The site is served from the domain root
+ * (krayush.com), so today this returns the path unchanged. Keep writing internal links through withBase() so the
+ * site still works if it is ever served from a sub-path (e.g. base: '/blog' → withBase('/about/') = '/blog/about/').
  */
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 

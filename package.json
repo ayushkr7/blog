@@ -10,7 +10,8 @@
     "check": "astro check",
     "astro": "astro",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "prepare": "husky"
   },
   "dependencies": {
     "@astrojs/mdx": "^4.3.14",
@@ -23,6 +24,8 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.6",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.2",
     "pagefind": "^1.5.2",
     "prettier": "^3.9.10",
     "prettier-plugin-astro": "^0.14.1",
@@ -30,5 +33,8 @@
   },
   "overrides": {
     "@astrojs/language-server": "2.16.16"
+  },
+  "lint-staged": {
+    "*": "prettier --write --ignore-unknown"
   }
 }

@@ -7,11 +7,9 @@ import rehypeMermaid from './src/lib/rehype-mermaid.ts';
 
 // https://astro.build/config
 export default defineConfig({
-  // Hosted on GitHub Pages at https://ayushkr7.github.io/ayushkumar-dev/. `base` must match the repository name.
-  // For a custom domain later: set `site` to it and remove `base` (links go through withBase(), so nothing else
-  // changes), then update the sitemap URL in public/robots.txt.
-  site: 'https://ayushkr7.github.io',
-  base: '/ayushkumar-dev',
+  // Hosted on Cloudflare at https://krayush.com, served from the domain root, so there is no `base`.
+  // If the domain changes, update `site` here and the sitemap URL in public/robots.txt.
+  site: 'https://krayush.com',
   output: 'static',
   integrations: [mdx(), sitemap()],
   experimental: {
