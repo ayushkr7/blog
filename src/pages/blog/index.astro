@@ -5,7 +5,11 @@ import { formatShortDate, getPosts, getTags, isoDate, postUrl, readingTime, type
 import { withBase } from '../../lib/url';
 
 const posts = await getPosts();
-const tags = getTags(posts);
+// Most used first, with the number of posts each tag is on.
+const tags = getTags(posts).map((tag) => ({
+  tag,
+  count: posts.filter((post) => post.data.tags.includes(tag)).length,
+}));
 
 // Group by publication year, newest first (posts are already sorted).
 const groups: { year: number; posts: Post[] }[] = [];
@@ -33,31 +37,67 @@ const plural = (n: number) => `${n} ${n === 1 ? 'post' : 'posts'}`;
     </p>
 
     <div class="controls">
-      <label class="field">
-        <Icon name="search" />
-        <span class="visually-hidden">Search posts</span>
-        <input
-          type="search"
-          placeholder="Search by title or tag…"
-          autocomplete="off"
-          autocapitalize="off"
-          spellcheck="false"
-          aria-keyshortcuts="/"
-          data-archive-search
-        />
-        <kbd class="field__hint" aria-hidden="true"> / </kbd>
-      </label>
+      <div class="controls__bar">
+        <label class="field">
+          <Icon name="search" />
+          <span class="visually-hidden">Search posts by title</span>
+          <input
+            type="search"
+            placeholder="Search by title…"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            aria-keyshortcuts="/"
+            data-archive-search
+          />
+          <kbd class="field__hint" aria-hidden="true"> / </kbd>
+        </label>
 
-      <div class="filters" role="group" aria-label="Filter by tag">
-        <button type="button" class="filter" aria-pressed="true" data-archive-tag="all"> All </button>
+        <div class="tags-menu" data-tags-menu>
+          <button type="button" class="tags-toggle" aria-expanded="false" aria-controls="tags-panel" data-tags-toggle>
+            <Icon name="hash" size={16} />
+            Tags<span class="visually-hidden" data-tags-selected></span>
+            <Icon name="chevron" size={16} class="tags-toggle__chevron" />
+          </button>
+
+          <div id="tags-panel" class="tags-panel" hidden data-tags-panel>
+            <fieldset class="tags-panel__set">
+              <legend class="visually-hidden">Filter by tag. Shows posts with any of the selected tags.</legend>
+              <ul class="tags-panel__list" role="list">
+                {
+                  tags.map(({ tag, count }) => (
+                    <li>
+                      <label class="tag-option">
+                        <input type="checkbox" value={tag} data-tag-option />
+                        <span class="tag-option__name">#{tag}</span>
+                        <span class="tag-option__count" aria-label={plural(count)}>
+                          {count}
+                        </span>
+                      </label>
+                    </li>
+                  ))
+                }
+              </ul>
+            </fieldset>
+          </div>
+        </div>
+      </div>
+
+      <ul class="active-tags" role="list" aria-label="Active tag filters" hidden data-active-tags>
         {
-          tags.map((tag) => (
-            <button type="button" class="filter" aria-pressed="false" data-archive-tag={tag}>
-              #{tag}
-            </button>
+          tags.map(({ tag }) => (
+            <li hidden data-active-tag={tag}>
+              <button type="button" class="chip" aria-label={`Remove #${tag} filter`}>
+                #{tag}
+                <Icon name="close" size={14} />
+              </button>
+            </li>
           ))
         }
-      </div>
+        <li hidden data-clear-tags-item>
+          <button type="button" class="clear-tags" data-clear-tags>Clear all</button>
+        </li>
+      </ul>
     </div>
 
     <p class="count" aria-live="polite" data-archive-count data-total={posts.length}>
@@ -118,8 +158,18 @@ const plural = (n: number) => `${n} ${n === 1 ? 'post' : 'posts'}`;
   .controls {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
     margin-top: 36px;
+  }
+
+  .controls__bar {
+    display: flex;
+    gap: 10px;
+  }
+
+  .controls__bar .field {
+    flex-grow: 1;
+    min-width: 0;
   }
 
   .field {
@@ -172,34 +222,167 @@ const plural = (n: number) => `${n} ${n === 1 ? 'post' : 'posts'}`;
     padding: 1px 6px;
   }
 
-  .filters {
+  /* Tags menu: a disclosure button with a panel of checkboxes. */
+  .tags-menu {
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  /* The menu needs JavaScript, so it only appears once the script can run. */
+  :global(html:not(.js)) .tags-menu {
+    display: none;
+  }
+
+  .tags-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 100%;
+    min-height: 46px;
+    padding: 0 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--field);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 14px;
+  }
+
+  .tags-toggle:hover,
+  .tags-toggle[aria-expanded='true'] {
+    border-color: var(--border-strong);
+  }
+
+  .tags-toggle :global(svg) {
+    color: var(--muted);
+  }
+
+  .tags-toggle :global(.tags-toggle__chevron) {
+    transition: transform 0.15s ease;
+  }
+
+  .tags-toggle[aria-expanded='true'] :global(.tags-toggle__chevron) {
+    transform: rotate(180deg);
+  }
+
+  .tags-panel {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 20;
+    width: 240px;
+    max-height: min(360px, 60vh);
+    overflow-y: auto;
+    padding: 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--panel);
+    box-shadow: var(--panel-shadow);
+  }
+
+  .tags-panel[hidden] {
+    display: none;
+  }
+
+  .tags-panel__set {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .tags-panel__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .tag-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 36px;
+    padding: 0 8px;
+    border-radius: var(--radius-pill);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .tag-option:hover {
+    background: var(--hover);
+  }
+
+  .tag-option input {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+
+  .tag-option__name {
+    flex-grow: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .tag-option__count {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  /* Active filters: one removable chip per selected tag. */
+  .active-tags {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
 
-  .filter {
+  .active-tags[hidden],
+  .active-tags li[hidden] {
+    display: none;
+  }
+
+  .chip {
     display: inline-flex;
     align-items: center;
-    min-height: 36px;
-    padding: 0 12px;
-    border: 1px solid var(--border);
+    gap: 6px;
+    min-height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--note-border);
     border-radius: var(--radius-pill);
-    background: transparent;
-    color: var(--muted);
+    background: var(--note-bg);
+    color: var(--accent);
     font-family: var(--font-mono);
     font-size: 13px;
   }
 
-  .filter:hover {
-    color: var(--text);
-    border-color: var(--border-strong);
+  .chip:hover {
+    border-color: var(--accent);
   }
 
-  .filter[aria-pressed='true'] {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--accent-ink);
+  .clear-tags {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    padding: 0 6px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    text-decoration: underline;
+    text-decoration-color: var(--border-strong);
+    text-underline-offset: 3px;
+  }
+
+  .clear-tags:hover {
+    color: var(--text);
+    text-decoration-color: currentColor;
   }
 
   .count {
@@ -364,20 +547,28 @@ const plural = (n: number) => `${n} ${n === 1 ? 'post' : 'posts'}`;
   });
 
   function setUpArchive(input: HTMLInputElement, signal: AbortSignal) {
-    const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-archive-tag]')];
+    const menu = document.querySelector<HTMLElement>('[data-tags-menu]')!;
+    const toggle = menu.querySelector<HTMLButtonElement>('[data-tags-toggle]')!;
+    const panel = menu.querySelector<HTMLElement>('[data-tags-panel]')!;
+    const selectedLabel = toggle.querySelector<HTMLElement>('[data-tags-selected]')!;
+    const options = [...panel.querySelectorAll<HTMLInputElement>('[data-tag-option]')];
+    const chipList = document.querySelector<HTMLElement>('[data-active-tags]')!;
+    const chips = [...chipList.querySelectorAll<HTMLElement>('[data-active-tag]')];
+    const clearTagsItem = chipList.querySelector<HTMLElement>('[data-clear-tags-item]')!;
     const rows = [...document.querySelectorAll<HTMLElement>('[data-archive-row]')];
     const years = [...document.querySelectorAll<HTMLElement>('[data-archive-year]')];
     const countEl = document.querySelector<HTMLElement>('[data-archive-count]')!;
     const empty = document.querySelector<HTMLElement>('[data-archive-empty]')!;
     const clear = document.querySelector<HTMLButtonElement>('[data-archive-clear]')!;
     const total = Number(countEl.dataset.total);
-    const knownTags = new Set(buttons.map((button) => button.dataset.archiveTag));
+    const knownTags = new Set(options.map((option) => option.value));
 
-    let activeTag = 'all';
+    // Selected tags. A post matches if it has any of them (OR); none selected means every post.
+    let selected = new Set<string>();
 
-    function tagFromUrl(): string {
-      const tag = new URLSearchParams(window.location.search).get('tag')?.toLowerCase() ?? 'all';
-      return knownTags.has(tag) ? tag : 'all';
+    function tagsFromUrl(): Set<string> {
+      const params = new URLSearchParams(window.location.search).getAll('tag');
+      return new Set(params.map((tag) => tag.toLowerCase()).filter((tag) => knownTags.has(tag)));
     }
 
     function apply() {
@@ -386,10 +577,9 @@ const plural = (n: number) => `${n} ${n === 1 ? 'post' : 'posts'}`;
 
       for (const row of rows) {
         const tags = (row.dataset.tags ?? '').split(' ').filter(Boolean);
-        const matchesTag = activeTag === 'all' || tags.includes(activeTag);
-        const matchesQuery =
-          !query || (row.dataset.title ?? '').includes(query) || tags.some((tag) => `#${tag}`.includes(query));
-        row.hidden = !(matchesTag && matchesQuery);
+        const matchesTags = selected.size === 0 || tags.some((tag) => selected.has(tag));
+        const matchesQuery = !query || (row.dataset.title ?? '').includes(query);
+        row.hidden = !(matchesTags && matchesQuery);
         if (!row.hidden) shown++;
       }
 
@@ -400,42 +590,100 @@ const plural = (n: number) => `${n} ${n === 1 ? 'post' : 'posts'}`;
         if (yearCount) yearCount.textContent = plural(visible);
       }
 
-      buttons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.archiveTag === activeTag)));
+      // Keep the checkboxes, chips and toggle label in step with the selection.
+      for (const option of options) option.checked = selected.has(option.value);
+      for (const chip of chips) chip.hidden = !selected.has(chip.dataset.activeTag ?? '');
+      chipList.hidden = selected.size === 0;
+      clearTagsItem.hidden = selected.size < 2;
+      selectedLabel.textContent = selected.size > 0 ? `, ${selected.size} selected` : '';
 
-      const filtered = activeTag !== 'all' || query.length > 0;
+      const filtered = selected.size > 0 || query.length > 0;
       countEl.textContent = filtered ? `Showing ${shown} of ${total} posts` : plural(total);
       empty.hidden = shown > 0;
     }
 
-    function setTag(tag: string, push: boolean) {
-      activeTag = tag;
+    function setSelected(next: Set<string>, push: boolean) {
+      selected = next;
       if (push) {
         const url = new URL(window.location.href);
-        if (tag === 'all') url.searchParams.delete('tag');
-        else url.searchParams.set('tag', tag);
+        url.searchParams.delete('tag');
+        for (const tag of selected) url.searchParams.append('tag', tag);
         // Keep ClientRouter's state: it ignores Back and Forward to history entries without it.
         history.pushState(history.state, '', url);
       }
       apply();
     }
 
-    buttons.forEach((button) =>
-      button.addEventListener('click', () => {
-        const tag = button.dataset.archiveTag ?? 'all';
-        if (tag !== activeTag) setTag(tag, true);
-      }),
+    function withTag(tag: string, on: boolean): Set<string> {
+      const next = new Set(selected);
+      if (on) next.add(tag);
+      else next.delete(tag);
+      return next;
+    }
+
+    // --- Tags menu (disclosure pattern: a button that shows and hides a panel of checkboxes) ---
+
+    function setOpen(open: boolean, { returnFocus = false } = {}) {
+      toggle.setAttribute('aria-expanded', String(open));
+      panel.hidden = !open;
+      if (!open && returnFocus) toggle.focus();
+    }
+
+    toggle.addEventListener('click', () => setOpen(toggle.getAttribute('aria-expanded') !== 'true'));
+
+    for (const option of options) {
+      option.addEventListener('change', () => setSelected(withTag(option.value, option.checked), true));
+    }
+
+    // Listen on the document, not the menu: Safari doesn't focus a checkbox when it's clicked, so focus may be elsewhere.
+    document.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key === 'Escape' && !panel.hidden) setOpen(false, { returnFocus: true });
+      },
+      { signal },
     );
+
+    // Close when focus or a click moves outside the menu.
+    menu.addEventListener('focusout', (event) => {
+      if (!menu.contains(event.relatedTarget as Node | null)) setOpen(false);
+    });
+    document.addEventListener(
+      'click',
+      (event) => {
+        if (!panel.hidden && !menu.contains(event.target as Node)) setOpen(false);
+      },
+      { signal },
+    );
+
+    // --- Active filter chips ---
+
+    chips.forEach((chip, index) => {
+      chip.querySelector('button')!.addEventListener('click', () => {
+        setSelected(withTag(chip.dataset.activeTag ?? '', false), true);
+        // The chip just disappeared: move focus to the next remaining chip, or back to the Tags button.
+        const visible = (other: HTMLElement) => !other.hidden;
+        const next = chips.slice(index + 1).find(visible) ?? chips.slice(0, index).reverse().find(visible);
+        (next?.querySelector('button') ?? toggle).focus();
+      });
+    });
+
+    // "Clear all" removes every tag (the search text stays) and returns focus to the Tags button.
+    clearTagsItem.querySelector('button')!.addEventListener('click', () => {
+      setSelected(new Set(), true);
+      toggle.focus();
+    });
 
     input.addEventListener('input', apply);
 
     clear.addEventListener('click', () => {
       input.value = '';
-      setTag('all', activeTag !== 'all');
+      setSelected(new Set(), selected.size > 0);
       input.focus();
     });
 
-    // Back / Forward restore the tag from the URL.
-    window.addEventListener('popstate', () => setTag(tagFromUrl(), false), { signal });
+    // Back / Forward restore the tags from the URL.
+    window.addEventListener('popstate', () => setSelected(tagsFromUrl(), false), { signal });
 
     // "/" focuses the search box unless the reader is already typing somewhere.
     document.addEventListener(
@@ -450,6 +698,6 @@ const plural = (n: number) => `${n} ${n === 1 ? 'post' : 'posts'}`;
       { signal },
     );
 
-    setTag(tagFromUrl(), false);
+    setSelected(tagsFromUrl(), false);
   }
 </script>
