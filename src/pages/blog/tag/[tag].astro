@@ -1,0 +1,72 @@
+---
+import type { GetStaticPaths } from 'astro';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import PostList from '../../../components/PostList.astro';
+import Icon from '../../../components/Icon.astro';
+import { getPageTags, getPosts, type Post } from '../../../lib/posts';
+import { tagPageSchema } from '../../../lib/structured-data';
+import { withBase } from '../../../lib/url';
+
+/** One static page per tag, e.g. /blog/tag/react/. Linked from post pages and the footer. */
+export const getStaticPaths = (async () => {
+  const posts = await getPosts(); // newest first
+  return getPageTags(posts).map(({ tag }) => ({
+    params: { tag },
+    props: { tag, posts: posts.filter((post) => post.data.tags.includes(tag)) },
+  }));
+}) satisfies GetStaticPaths;
+
+interface Props {
+  tag: string;
+  posts: Post[];
+}
+
+const { tag, posts } = Astro.props;
+const count = `${posts.length} ${posts.length === 1 ? 'post' : 'posts'}`;
+---
+
+<BaseLayout
+  title={`Posts tagged #${tag}`}
+  description={`${count} about ${tag}: ${posts
+    .slice(0, 3)
+    .map((post) => post.data.title)
+    .join('; ')}${posts.length > 3 ? '; and more' : ''}.`}
+  section="writing"
+  search
+  jsonLd={tagPageSchema(tag, posts, Astro.site)}
+>
+  <div class="container tag-page">
+    <a class="back-link" href={withBase('/blog/')}><Icon name="arrow-left" inline /> All posts</a>
+    <p class="tag-page__label">Tag</p>
+    <h1 class="page-title tag-page__title">#{tag}</h1>
+    <p class="page-lead">{count} tagged #{tag}, newest first.</p>
+
+    <PostList posts={posts} />
+  </div>
+</BaseLayout>
+
+<style>
+  .tag-page {
+    padding-top: 20px;
+    padding-bottom: 96px;
+  }
+
+  .tag-page__label {
+    margin: 28px 0 0;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--accent);
+  }
+
+  .tag-page__title {
+    margin-top: 6px;
+    font-family: var(--font-mono);
+    overflow-wrap: anywhere;
+  }
+
+  @media (min-width: 768px) {
+    .tag-page {
+      padding-top: 48px;
+    }
+  }
+</style>

@@ -1,15 +1,11 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import Icon from '../../components/Icon.astro';
-import { formatShortDate, getPosts, getTags, isoDate, postUrl, readingTime, type Post } from '../../lib/posts';
+import { formatShortDate, getPosts, getTagCounts, isoDate, postUrl, readingTime, type Post } from '../../lib/posts';
 import { withBase } from '../../lib/url';
 
 const posts = await getPosts();
-// Most used first, with the number of posts each tag is on.
-const tags = getTags(posts).map((tag) => ({
-  tag,
-  count: posts.filter((post) => post.data.tags.includes(tag)).length,
-}));
+const tags = getTagCounts(posts); // most used first
 
 // Group by publication year, newest first (posts are already sorted).
 const groups: { year: number; posts: Post[] }[] = [];

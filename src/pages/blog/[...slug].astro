@@ -3,8 +3,9 @@ import type { GetStaticPaths } from 'astro';
 import { render } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import Toc from '../../components/Toc.astro';
+import TagChip from '../../components/TagChip.astro';
 import Icon from '../../components/Icon.astro';
-import { formatDate, getPosts, isoDate, postUrl, readingTime, tagUrl, type Post } from '../../lib/posts';
+import { formatDate, getPosts, isoDate, postUrl, readingTime, type Post } from '../../lib/posts';
 import { withBase } from '../../lib/url';
 import { blogPostingSchema } from '../../lib/structured-data';
 import '../../styles/prose.css';
@@ -77,9 +78,7 @@ const hasToc = headings.filter((heading) => heading.depth === 2).length >= 2;
           <ul class="tag-list tags" role="list" aria-label="Tags">
             {tags.map((tag) => (
               <li>
-                <a class="tag-chip" href={tagUrl(tag)} data-pagefind-filter={`tag:${tag}`}>
-                  #{tag}
-                </a>
+                <TagChip tag={tag} data-pagefind-filter={`tag:${tag}`} />
               </li>
             ))}
           </ul>

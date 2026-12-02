@@ -1,9 +1,37 @@
 ---
+import Icon from './Icon.astro';
 import { site } from '../data/site';
 import { withBase } from '../lib/url';
+import { getPageTags, getPosts, tagUrl } from '../lib/posts';
+
+const topics = getPageTags(await getPosts()); // tags with a page, most used first
 ---
 
 <footer class="site-footer">
+  {
+    topics.length > 0 && (
+      <div class="container">
+        <details class="topics">
+          <summary class="topics__summary">
+            Browse by topic <span class="topics__total">({topics.length})</span>
+            <Icon name="chevron" size={16} class="topics__chevron" />
+          </summary>
+          <ul class="topics__list" role="list">
+            {topics.map(({ tag, count }) => (
+              <li>
+                <a class="topics__link" href={tagUrl(tag)}>
+                  #{tag}
+                  <span class="topics__count" aria-label={`${count} ${count === 1 ? 'post' : 'posts'}`}>
+                    {count}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </details>
+      </div>
+    )
+  }
   <div class="container inner">
     <span>© {site.year} {site.author} · Built with Astro</span>
     <div class="links">
@@ -23,6 +51,72 @@ import { withBase } from '../lib/url';
 <style>
   .site-footer {
     border-top: 1px solid var(--border);
+  }
+
+  /* Native <details>: opens and closes without JavaScript, and the links stay in the HTML for crawlers. */
+  .topics {
+    border-bottom: 1px solid var(--border);
+  }
+
+  .topics__summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 48px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--muted);
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .topics__summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .topics__summary:hover {
+    color: var(--text);
+  }
+
+  .topics__summary :global(.topics__chevron) {
+    transition: transform 0.15s ease;
+  }
+
+  .topics[open] .topics__summary :global(.topics__chevron) {
+    transform: rotate(180deg);
+  }
+
+  .topics__list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 4px 0 20px;
+    list-style: none;
+  }
+
+  .topics__link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    text-decoration: none;
+  }
+
+  .topics__link:hover {
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+
+  .topics__count {
+    font-size: 11px;
+    color: var(--muted);
   }
 
   .inner {

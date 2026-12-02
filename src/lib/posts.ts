@@ -10,13 +10,30 @@ export async function getPosts(): Promise<Post[]> {
 }
 
 export const postUrl = (post: Post | string) => withBase(`/blog/${typeof post === 'string' ? post : post.id}/`);
-export const tagUrl = (tag: string) => withBase(`/blog/?tag=${encodeURIComponent(tag)}`);
+/** Static page listing every post with this tag (src/pages/blog/tag/[tag].astro). */
+export const tagUrl = (tag: string) => withBase(`/blog/tag/${encodeURIComponent(tag)}/`);
 
 /** Tags used by the given posts, most used first (ties alphabetical). */
 export function getTags(posts: Post[]): string[] {
   const counts = new Map<string, number>();
   for (const post of posts) for (const tag of post.data.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag]) => tag);
+}
+
+/** Like getTags, with the number of posts each tag is on. */
+export function getTagCounts(posts: Post[]): { tag: string; count: number }[] {
+  return getTags(posts).map((tag) => ({ tag, count: posts.filter((post) => post.data.tags.includes(tag)).length }));
+}
+
+/**
+ * A tag gets its own page (and a footer link) once this many posts use it. A page listing a single post is thin
+ * content that search engines rank poorly, so rarer tags are shown as plain text until a second post uses them.
+ */
+export const MIN_POSTS_FOR_TAG_PAGE = 2;
+
+/** Tags that have a page at tagUrl(), most used first, with their post counts. */
+export function getPageTags(posts: Post[]): { tag: string; count: number }[] {
+  return getTagCounts(posts).filter(({ count }) => count >= MIN_POSTS_FOR_TAG_PAGE);
 }
 
 const WORDS_PER_MINUTE = 200;

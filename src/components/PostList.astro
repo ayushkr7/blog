@@ -1,4 +1,5 @@
 ---
+import TagChip from './TagChip.astro';
 import { formatDate, isoDate, postUrl, readingTime, type Post } from '../lib/posts';
 
 interface Props {
@@ -22,7 +23,7 @@ const { posts } = Astro.props;
           <p class="post__excerpt">{post.data.description}</p>
           <div class="post__meta">
             {post.data.tags.map((tag) => (
-              <span class="tag-chip">#{tag}</span>
+              <TagChip tag={tag} />
             ))}
             <span class="post__read">· {readingTime(post.body)} min</span>
           </div>

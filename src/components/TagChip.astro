@@ -1,0 +1,27 @@
+---
+import { getPageTags, getPosts, tagUrl } from '../lib/posts';
+
+/**
+ * A "#tag" chip. Links to the tag's page when it has one (see MIN_POSTS_FOR_TAG_PAGE), otherwise plain text.
+ * Extra attributes (e.g. data-pagefind-filter) are passed through to the element.
+ */
+interface Props {
+  tag: string;
+  [attribute: string]: unknown;
+}
+
+const { tag, ...attributes } = Astro.props;
+const hasPage = getPageTags(await getPosts()).some((entry) => entry.tag === tag);
+---
+
+{
+  hasPage ? (
+    <a class="tag-chip" href={tagUrl(tag)} {...attributes}>
+      #{tag}
+    </a>
+  ) : (
+    <span class="tag-chip" {...attributes}>
+      #{tag}
+    </span>
+  )
+}

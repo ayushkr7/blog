@@ -63,3 +63,27 @@ export function blogPostingSchema(post: Post, origin: URL | undefined): Schema {
     isPartOf: { '@id': websiteId(origin) },
   };
 }
+
+/** A tag page: a collection of posts, listed in order. */
+export function tagPageSchema(tag: string, posts: Post[], origin: URL | undefined): Schema {
+  const url = absolute(`/blog/tag/${encodeURIComponent(tag)}/`, origin);
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    '@id': `${url}#page`,
+    name: `Posts tagged #${tag}`,
+    url,
+    inLanguage: 'en',
+    about: tag,
+    isPartOf: { '@id': websiteId(origin) },
+    mainEntity: {
+      '@type': 'ItemList',
+      itemListElement: posts.map((post, i) => ({
+        '@type': 'ListItem',
+        position: i + 1,
+        url: new URL(postUrl(post), origin).href,
+        name: post.data.title,
+      })),
+    },
+  };
+}
