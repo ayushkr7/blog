@@ -22,6 +22,8 @@ interface Props {
   publishedTime?: Date;
   modifiedTime?: Date;
   tags?: string[];
+  /** schema.org JSON-LD object(s) for search engines; see src/lib/structured-data.ts. */
+  jsonLd?: Record<string, unknown> | Record<string, unknown>[];
 }
 
 const {
@@ -33,12 +35,17 @@ const {
   publishedTime,
   modifiedTime,
   tags = [],
+  jsonLd,
 } = Astro.props;
 
 const fullTitle = title ? `${title} · ${site.name}` : site.title;
 // With a `base`, Astro gives the home page as "/yourname-dev" (no slash), which GitHub Pages redirects. Use the real URL.
 const pathname = Astro.url.pathname === withBase('') ? withBase('/') : Astro.url.pathname;
 const canonical = new URL(pathname, Astro.site);
+// Escape `<` so a value containing "</script>" cannot end the tag early.
+const jsonLdScripts = (Array.isArray(jsonLd) ? jsonLd : jsonLd ? [jsonLd] : []).map((schema) =>
+  JSON.stringify(schema).replace(/</g, '\\u003c'),
+);
 ---
 
 <!doctype html>
@@ -102,6 +109,7 @@ const canonical = new URL(pathname, Astro.site);
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content={title ?? site.title} />
     <meta name="twitter:description" content={description} />
+    {jsonLdScripts.map((json) => <script is:inline type="application/ld+json" set:html={json} />)}
   </head>
   <body>
     <a class="skip-link" href="#main"> Skip to content </a>

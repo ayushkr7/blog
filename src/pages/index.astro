@@ -2,16 +2,16 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PostList from '../components/PostList.astro';
 import Icon from '../components/Icon.astro';
-import { getPosts, getTags, tagUrl } from '../lib/posts';
+import { getPosts } from '../lib/posts';
+import { personSchema, websiteSchema } from '../lib/structured-data';
 import { about } from '../data/about';
 import { withBase } from '../lib/url';
 
 const posts = await getPosts();
 const latest = posts.slice(0, 5);
-const topics = getTags(posts);
 ---
 
-<BaseLayout section="home" search>
+<BaseLayout section="home" search jsonLd={[websiteSchema(Astro.site), personSchema(Astro.site)]}>
   <section class="container intro">
     <p class="intro__prompt">$ cat ~/about.txt</p>
     <h1 class="intro__title">Notes on software engineering and the systems behind it.</h1>
@@ -37,7 +37,7 @@ const topics = getTags(posts);
     </div>
   </section>
 
-  <section class="container" aria-labelledby="latest">
+  <section class="container latest" aria-labelledby="latest">
     <div class="latest-head">
       <h2 id="latest" class="section-label">Latest posts</h2>
       <a class="latest-head__all" href={withBase('/blog/')}>
@@ -45,21 +45,6 @@ const topics = getTags(posts);
       </a>
     </div>
     <PostList posts={latest} />
-  </section>
-
-  <section class="container topics" aria-labelledby="topics">
-    <h2 id="topics" class="section-label">Topics</h2>
-    <ul class="topics__list" role="list">
-      {
-        topics.map((tag) => (
-          <li>
-            <a class="topic" href={tagUrl(tag)}>
-              {tag}
-            </a>
-          </li>
-        ))
-      }
-    </ul>
   </section>
 </BaseLayout>
 
@@ -129,6 +114,10 @@ const topics = getTags(posts);
     text-decoration-color: currentColor;
   }
 
+  .latest {
+    padding-bottom: 80px;
+  }
+
   .latest-head {
     display: flex;
     align-items: center;
@@ -149,41 +138,6 @@ const topics = getTags(posts);
 
   .latest-head__all:hover {
     color: var(--text);
-  }
-
-  .topics {
-    padding-top: 64px;
-    padding-bottom: 80px;
-  }
-
-  .topics .section-label {
-    margin-bottom: 16px;
-  }
-
-  .topics__list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .topic {
-    display: inline-flex;
-    align-items: center;
-    min-height: 40px;
-    padding: 0 14px;
-    border-radius: var(--radius-pill);
-    background: var(--surface);
-    color: var(--text);
-    font-family: var(--font-mono);
-    font-size: 13px;
-    text-decoration: none;
-  }
-
-  .topic:hover {
-    color: var(--accent);
   }
 
   @media (min-width: 768px) {

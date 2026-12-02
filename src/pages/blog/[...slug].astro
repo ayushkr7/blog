@@ -6,6 +6,7 @@ import Toc from '../../components/Toc.astro';
 import Icon from '../../components/Icon.astro';
 import { formatDate, getPosts, isoDate, postUrl, readingTime, tagUrl, type Post } from '../../lib/posts';
 import { withBase } from '../../lib/url';
+import { blogPostingSchema } from '../../lib/structured-data';
 import '../../styles/prose.css';
 
 export const getStaticPaths = (async () => {
@@ -43,6 +44,7 @@ const hasToc = headings.filter((heading) => heading.depth === 2).length >= 2;
   publishedTime={pubDate}
   modifiedTime={updatedDate}
   tags={tags}
+  jsonLd={blogPostingSchema(post, Astro.site)}
 >
   <div class="article-layout">
     <article class="article" data-pagefind-body>
