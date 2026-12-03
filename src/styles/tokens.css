@@ -32,9 +32,15 @@
   --radius-card: 8px;
   --radius-panel: 12px;
 
-  --content-max: 760px;
+  --content-max: 800px;
   --pad-x: 20px;
   --header-h: 60px;
+  /* Space the sticky header currently takes at the top of the viewport (0 while it's hidden). */
+  --header-offset: var(--header-h);
+}
+
+html[data-header-hidden] {
+  --header-offset: 0px;
 }
 
 [data-theme='dark'] {

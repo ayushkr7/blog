@@ -69,13 +69,13 @@ export const about: About = {
       when: '2026 — now',
       role: 'Frontend Developer',
       company: 'Victoria’s Secret & Co.',
-      summary: '[One sentence on what you work on there.]',
+      summary: '', // '[One sentence on what you work on there.]',
     },
     {
       when: '2023 — 2026',
-      role: 'Associate Frontend Web Developer',
+      role: 'Associate Frontend Developer',
       company: 'Victoria’s Secret & Co.',
-      summary: '[One sentence on what you worked on there.]',
+      summary: '', // '[One sentence on what you worked on there.]',
     },
     {
       when: '2023',

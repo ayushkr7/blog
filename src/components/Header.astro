@@ -85,7 +85,23 @@ const nav: { key: Section; label: string; href: string }[] = [
 
 <style>
   .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: var(--bg);
     border-bottom: 1px solid var(--border);
+    transition: transform 0.25s ease;
+  }
+
+  /* Slid out of view while the reader scrolls down; see the script below. */
+  :global(html[data-header-hidden]) .site-header {
+    transform: translateY(-100%);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .site-header {
+      transition: none;
+    }
   }
 
   .bar {
@@ -263,11 +279,52 @@ const nav: { key: Section; label: string; href: string }[] = [
       { signal },
     );
 
+    // Hide the header while scrolling down, bring it back as soon as the reader scrolls up.
+    const header = document.querySelector<HTMLElement>('.site-header');
+    const root = document.documentElement;
+    const setHidden = (hidden: boolean) => root.toggleAttribute('data-header-hidden', hidden);
+    setHidden(false);
+
+    if (header) {
+      const THRESHOLD = 6; // ignore tiny jitters (trackpads, rubber-banding)
+      let lastY = window.scrollY;
+      let ticking = false;
+
+      const update = () => {
+        ticking = false;
+        const y = window.scrollY;
+        const delta = y - lastY;
+        if (Math.abs(delta) < THRESHOLD) return;
+
+        const nearTop = y <= header.offsetHeight;
+        const keepShown = nearTop || isOpen() || header.contains(document.activeElement);
+        setHidden(delta > 0 && !keepShown);
+        lastY = y;
+      };
+
+      window.addEventListener(
+        'scroll',
+        () => {
+          if (!ticking) {
+            ticking = true;
+            requestAnimationFrame(update);
+          }
+        },
+        { passive: true, signal },
+      );
+
+      // Keyboard users tabbing into the header should always see it.
+      header.addEventListener('focusin', () => setHidden(false));
+    }
+
     // Restored from the back/forward cache: start closed again.
     window.addEventListener(
       'pageshow',
       (event) => {
-        if (event.persisted) setOpen(false);
+        if (event.persisted) {
+          setOpen(false);
+          setHidden(false);
+        }
       },
       { signal },
     );

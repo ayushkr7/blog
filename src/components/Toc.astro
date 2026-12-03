@@ -54,8 +54,15 @@ const listId = `toc-list-${variant}`;
 <style>
   .toc-sidebar {
     position: sticky;
-    top: 24px;
+    top: calc(var(--header-offset) + 24px);
     max-width: 200px;
+    transition: top 0.25s ease;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .toc-sidebar {
+      transition: none;
+    }
   }
 
   .toc-sidebar .section-label {
