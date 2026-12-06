@@ -17,6 +17,7 @@
     "@astrojs/mdx": "^4.3.14",
     "@astrojs/rss": "^4.0.19",
     "@astrojs/sitemap": "^3.7.4",
+    "@excalidraw/utils": "^0.1.9",
     "@lucide/astro": "1.70.0",
     "astro": "~5.18.2",
     "lucide": "1.70.0",
@@ -25,6 +26,7 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.6",
     "husky": "^9.1.7",
+    "linkedom": "^0.18.15",
     "lint-staged": "^17.6.2",
     "pagefind": "^1.5.2",
     "prettier": "^3.9.10",

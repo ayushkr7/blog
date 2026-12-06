@@ -6,6 +6,7 @@ tags: [performance, browsers, networking, core-web-vitals]
 ---
 
 import Note from '../../components/Note.astro';
+import Excalidraw from '../../components/Excalidraw.astro';
 
 A typical product page references around a hundred resources: one HTML document, a few stylesheets, a dozen scripts, fonts, product images, thumbnails, API responses, analytics beacons and a couple of third-party widgets. The browser does not receive a list of them up front. It finds them one by one, while the HTML is still streaming in, while stylesheets are still downloading and while scripts are still running. At every moment it has to decide which of the requests it knows about deserve the connection right now, and which can wait.
 
@@ -135,37 +136,11 @@ Rendering follows the stages described in the [rendering pipeline post](/blog/in
 
 The stages above are not a sequence. While the parser is building the DOM, the preload scanner is discovering resources, the network is downloading several of them, CSS is being parsed, a script is compiling, and the first frame may already be on screen. The sequence diagram shows this concurrency for a small page.
 
-```mermaid title="The navigation and resource loading lifecycle"
-sequenceDiagram
-    accTitle: The navigation and resource loading lifecycle
-    accDescr: The browser resolves DNS, connects with TCP and TLS and requests the HTML. As HTML streams in, the parser builds the DOM and requests the stylesheet. It stops at a blocking script while the preload scanner reads ahead and requests the hero image and a deferred script. The stylesheet arrives and the CSSOM is built, the blocking script runs and the parser resumes. Once render-blocking CSS is ready, the browser performs style, layout and paint for the first frame. The hero image arrives later and is painted as the LCP. The CSS reveals a font, which is requested last and causes a repaint of text.
-    participant U as User
-    participant B as Browser network stack
-    participant S as Server
-    participant P as HTML parser
-    participant PS as Preload scanner
-    participant R as Rendering
-    U->>B: Navigate to /product
-    B->>S: DNS, TCP, TLS handshake
-    B->>S: GET /product
-    S-->>B: HTML chunk 1 (TTFB)
-    B->>P: Stream bytes
-    P->>B: GET /app.css (Highest)
-    P->>P: Blocking script tag found, parser stops
-    P->>B: GET /blocking.js (High)
-    PS->>B: GET /hero.avif (scanner looked ahead)
-    PS->>B: GET /deferred.js (Low)
-    S-->>B: app.css
-    B->>R: Parse CSS, build CSSOM
-    R->>B: @font-face in use, GET /font.woff2
-    S-->>B: blocking.js
-    P->>P: Execute script, parser resumes
-    R->>R: Style, layout, paint (FCP)
-    S-->>B: hero.avif
-    R->>R: Decode and paint hero (LCP)
-    S-->>B: font.woff2
-    R->>R: Re-layout and repaint text
-```
+<Excalidraw
+  name="inside-the-browsers-resource-loading-pipeline-prioritization-discovery-and-scheduling/the-navigation-and-resource-loading-lifecycle"
+  title="The navigation and resource loading lifecycle"
+  description="The browser resolves DNS, connects with TCP and TLS and requests the HTML. As HTML streams in, the parser builds the DOM and requests the stylesheet. It stops at a blocking script while the preload scanner reads ahead and requests the hero image and a deferred script. The stylesheet arrives and the CSSOM is built, the blocking script runs and the parser resumes. Once render-blocking CSS is ready, the browser performs style, layout and paint for the first frame. The hero image arrives later and is painted as the LCP. The CSS reveals a font, which is requested last and causes a repaint of text."
+/>
 
 The interesting arrows are the ones that start from somewhere other than the HTML parser. The preload scanner requests the hero image while the parser is stuck. The font request comes from the rendering side, not from the markup, and only after CSS has been processed. Each of those is a place where the order of requests is decided by a mechanism you can understand and influence.
 
@@ -287,25 +262,11 @@ web.dev describes the preload scanner as a "secondary HTML parser" that reads ra
 
 When the main parser later reaches an element whose resource was already requested speculatively, the browser reuses the in-flight or cached response instead of sending the request again.
 
-```mermaid title="The HTML parser and the speculative preload scanner"
-flowchart LR
-    accTitle: The HTML parser and the speculative preload scanner
-    accDescr: Bytes from the network feed both the main HTML parser and the preload scanner. The main parser tokenizes, builds the DOM and stops at a blocking script, waiting for it to download and run. Meanwhile the preload scanner tokenizes the markup ahead of the parser, extracts URLs from link, script, img and source tokens and sends speculative requests to the resource fetcher. When the main parser later reaches those elements, their requests are matched to the speculative fetches, which are already in flight or cached.
-    Net["HTML bytes<br/>from network"] --> MP
-    Net --> PS
-    subgraph Main["Main parser"]
-        MP["Tokenizer + tree builder"] --> DOM["DOM"]
-        MP --> Block{"Blocking<br/>script?"}
-        Block -->|"yes"| Wait["Stop: fetch and<br/>execute script"]
-        Wait --> MP
-    end
-    subgraph Spec["Preload scanner (speculative)"]
-        PS["Lightweight tokenizer<br/>reads ahead"] --> Ext["Extract URLs from<br/>link, script, img, source"]
-    end
-    Ext --> F["Resource fetcher<br/>priority + scheduling"]
-    MP -->|"element reached"| F
-    F --> Match["Reuse in-flight<br/>or cached response"]
-```
+<Excalidraw
+  name="inside-the-browsers-resource-loading-pipeline-prioritization-discovery-and-scheduling/the-html-parser-and-the-speculative-preload-scanner"
+  title="The HTML parser and the speculative preload scanner"
+  description="Bytes from the network feed both the main HTML parser and the preload scanner. The main parser tokenizes, builds the DOM and stops at a blocking script, waiting for it to download and run. Meanwhile the preload scanner tokenizes the markup ahead of the parser, extracts URLs from link, script, img and source tokens and sends speculative requests to the resource fetcher. When the main parser later reaches those elements, their requests are matched to the speculative fetches, which are already in flight or cached."
+/>
 
 #### What it cannot find
 
@@ -371,20 +332,11 @@ Other resources are critical because of what the page contains, which the browse
 
 The critical rendering path is the dependency graph from the HTML to the first frame.
 
-```mermaid title="The critical rendering path"
-flowchart LR
-    accTitle: The critical rendering path
-    accDescr: HTML bytes are parsed into the DOM. Head stylesheets are downloaded and parsed into the CSSOM. A parser-blocking script waits for pending CSS, executes, and lets DOM construction continue. The DOM and CSSOM combine in style calculation into the render tree, followed by layout, paint and compositing into the first frame. Images and web fonts feed into paint for their own elements, but do not block the first frame.
-    HTML["HTML bytes"] --> Parse["Parse"] --> DOM["DOM"]
-    CSS["Head CSS<br/>+ imports"] --> CSSOM["CSSOM"]
-    CSSOM -.->|"script-blocking style sheet"| JS["Blocking script<br/>executes"]
-    JS -->|"parser resumes"| Parse
-    DOM --> Style["Style calculation<br/>(render tree)"]
-    CSSOM --> Style
-    Style --> Layout["Layout"] --> Paint["Paint"] --> Comp["Composite<br/>first frame"]
-    IMG["Images"] -.->|"their own elements"| Paint
-    FONT["Web fonts"] -.->|"their own text"| Paint
-```
+<Excalidraw
+  name="inside-the-browsers-resource-loading-pipeline-prioritization-discovery-and-scheduling/the-critical-rendering-path"
+  title="The critical rendering path"
+  description="HTML bytes are parsed into the DOM. Head stylesheets are downloaded and parsed into the CSSOM. A parser-blocking script waits for pending CSS, executes, and lets DOM construction continue. The DOM and CSSOM combine in style calculation into the render tree, followed by layout, paint and compositing into the first frame. Images and web fonts feed into paint for their own elements, but do not block the first frame."
+/>
 
 Solid arrows are hard dependencies of the first frame. The dotted arrows from images and fonts are content dependencies: the first frame can be painted without them, but the specific elements they belong to cannot be painted correctly until they arrive. (A font may also hide its text for a short period, depending on `font-display`.) This difference explains why CSS usually gates FCP while images and fonts usually gate LCP.
 
@@ -437,17 +389,11 @@ const product = await fetch('/api/products/42').then((r) => r.json()); // link 4
 renderGallery(product); // inserts <img src="/img/ridge-gtx-hero.avif">: link 5
 ```
 
-```mermaid title="Two critical request chains"
-flowchart LR
-    accTitle: Two critical request chains
-    accDescr: In the CSS chain, the HTML is downloaded, which reveals main.css, which reveals typography.css through an import, which reveals the font once text is styled, after which the heading renders in the web font. In the JavaScript chain, the HTML reveals app.js, whose execution dynamically imports gallery.js, which then fetches the product API, whose response contains the image URL, which is finally downloaded and rendered as the LCP. Each arrow is at least one network round trip.
-    subgraph A["CSS and font chain"]
-        A1["HTML"] --> A2["main.css"] --> A3["typography.css<br/>via import"] --> A4["brand-sans.woff2"] --> A5["Heading in<br/>web font"]
-    end
-    subgraph B["JavaScript image chain"]
-        B1["HTML"] --> B2["app.js<br/>download + run"] --> B3["gallery.js<br/>import()"] --> B4["/api/products/42"] --> B5["hero.avif"] --> B6["LCP paint"]
-    end
-```
+<Excalidraw
+  name="inside-the-browsers-resource-loading-pipeline-prioritization-discovery-and-scheduling/two-critical-request-chains"
+  title="Two critical request chains"
+  description="In the CSS chain, the HTML is downloaded, which reveals main.css, which reveals typography.css through an import, which reveals the font once text is styled, after which the heading renders in the web font. In the JavaScript chain, the HTML reveals app.js, whose execution dynamically imports gallery.js, which then fetches the product API, whose response contains the image URL, which is finally downloaded and rendered as the LCP. Each arrow is at least one network round trip."
+/>
 
 As an illustration (arithmetic, not a measurement): on a connection with a 150 ms round-trip time, each link adds at least 150 ms before its successor can be requested. Four links after the HTML put the hero image request at least 600 ms after the HTML started arriving, before counting download sizes or execution time. The fixes all have the same shape: **shorten the chain** by making later resources discoverable earlier. Put the hero image in the HTML, replace `@import` with `<link>` elements, preload the font, or render the product markup on the server. Shrinking each file barely helps, because the chain is bound by latency, not bandwidth.
 
@@ -572,25 +518,11 @@ Priority is an input to scheduling, and scheduling happens in several places.
 
 **On the server.** The server decides which response's bytes to write next. A server that ignores priority signals sends in whatever order it prefers, often round-robin or first-come first-served, and the browser's ordering is lost at that point.
 
-```mermaid title="From discovery to bytes: priority and scheduling"
-flowchart TB
-    accTitle: From discovery to bytes, priority and scheduling
-    accDescr: A discovered resource gets an initial priority from its type, position, and hints. It may be escalated or demoted later, for example when layout shows an image in the viewport. The browser scheduler then decides whether to dispatch it now or hold it, holding low-priority requests during tight mode. Dispatched requests go to a connection: an HTTP/1.1 socket if one is free, or a stream on an HTTP/2 or HTTP/3 connection with a priority signal. The server chooses the order in which it writes response bytes, and bandwidth is shared among active responses.
-    D["Resource discovered"] --> I["Initial priority<br/>type, position, blocking, hints"]
-    I --> C{"Priority changes?<br/>(layout, viewport)"}
-    C -->|"escalate / demote"| I2["Updated priority"]
-    C -->|"no"| Q
-    I2 --> Q["Browser scheduler queue"]
-    Q --> T{"Tight mode and<br/>low priority?"}
-    T -->|"yes"| H["Hold until critical<br/>head work is done"]
-    H --> Q
-    T -->|"no"| Conn{"Protocol"}
-    Conn -->|"HTTP/1.1"| S1["Wait for a free<br/>connection (limited per origin)"]
-    Conn -->|"HTTP/2, HTTP/3"| S2["Open a stream and<br/>send priority signal"]
-    S1 --> Srv["Server picks which<br/>response bytes to send"]
-    S2 --> Srv
-    Srv --> BW["Bandwidth shared<br/>by active responses"]
-```
+<Excalidraw
+  name="inside-the-browsers-resource-loading-pipeline-prioritization-discovery-and-scheduling/from-discovery-to-bytes-priority-and-scheduling"
+  title="From discovery to bytes: priority and scheduling"
+  description="A discovered resource gets an initial priority from its type, position, and hints. It may be escalated or demoted later, for example when layout shows an image in the viewport. The browser scheduler then decides whether to dispatch it now or hold it, holding low-priority requests during tight mode. Dispatched requests go to a connection: an HTTP/1.1 socket if one is free, or a stream on an HTTP/2 or HTTP/3 connection with a priority signal. The server chooses the order in which it writes response bytes, and bandwidth is shared among active responses."
+/>
 
 ### Why priority does not guarantee completion order
 
@@ -1011,16 +943,11 @@ Eagerness values control when a speculation fires. Chrome documents `conservativ
 
 All of these hints sit on one axis: how much work they do in advance.
 
-```mermaid title="How much work each hint does in advance"
-flowchart LR
-    accTitle: How much work each hint does in advance
-    accDescr: The hints are arranged from least to most work done in advance. dns-prefetch resolves the hostname. preconnect also opens TCP and TLS. preload fetches a specific resource for the current page at its normal priority. modulepreload fetches and may compile a module. prefetch fetches a resource or document for a future navigation at lowest priority into the HTTP cache. Speculation Rules prerender loads and renders an entire future page in the background. Cost and potential waste grow from left to right.
-    DNS["dns-prefetch<br/>DNS only"] --> PC["preconnect<br/>DNS + TCP + TLS"]
-    PC --> PL["preload<br/>fetch one resource<br/>for this page"]
-    PL --> MP["modulepreload<br/>fetch + compile<br/>module"]
-    MP --> PF["prefetch<br/>fetch for a future<br/>navigation, Lowest"]
-    PF --> PR["prerender<br/>load + render a<br/>whole future page"]
-```
+<Excalidraw
+  name="inside-the-browsers-resource-loading-pipeline-prioritization-discovery-and-scheduling/how-much-work-each-hint-does-in-advance"
+  title="How much work each hint does in advance"
+  description="The hints are arranged from least to most work done in advance. dns-prefetch resolves the hostname. preconnect also opens TCP and TLS. preload fetches a specific resource for the current page at its normal priority. modulepreload fetches and may compile a module. prefetch fetches a resource or document for a future navigation at lowest priority into the HTTP cache. Speculation Rules prerender loads and renders an entire future page in the background. Cost and potential waste grow from left to right."
+/>
 
 ### Resource hint comparison
 
@@ -1164,20 +1091,11 @@ initLazyMedia();
 | Priority integration | Fetched through the normal image pipeline          | Fetched when the script sets the URL                              |
 | Best for             | The default for below-the-fold images and iframes  | Cases the attribute does not cover                                |
 
-```mermaid title="The lifecycle of a lazy-loaded image"
-stateDiagram-v2
-    accTitle: The lifecycle of a lazy-loaded image
-    accDescr: A lazy image is parsed and its URL is known but not fetched. Layout reserves its box using width and height. The browser monitors its distance to the viewport. When the distance falls within the browser threshold, the request is created and fetched, then decoded and painted. If the user never scrolls near it, it is never fetched.
-    [*] --> Parsed: img loading=lazy parsed
-    Parsed --> Deferred: URL known, no request
-    Deferred --> Deferred: layout reserves box (width, height)
-    Deferred --> Fetching: within distance threshold of viewport
-    Deferred --> NeverLoaded: user never scrolls near it
-    Fetching --> Decoding: bytes arrive
-    Decoding --> Painted
-    Painted --> [*]
-    NeverLoaded --> [*]
-```
+<Excalidraw
+  name="inside-the-browsers-resource-loading-pipeline-prioritization-discovery-and-scheduling/the-lifecycle-of-a-lazy-loaded-image"
+  title="The lifecycle of a lazy-loaded image"
+  description="A lazy image is parsed and its URL is known but not fetched. Layout reserves its box using width and height. The browser monitors its distance to the viewport. When the distance falls within the browser threshold, the request is created and fetched, then decoded and painted. If the user never scrolls near it, it is never fetched."
+/>
 
 ### Lazy loading JavaScript
 
@@ -1309,24 +1227,11 @@ Module scripts are **deferred by default**: fetched in parallel, executed after 
 
 The difference from classic scripts is the **module graph**. The browser must fetch a module, parse it to find its static `import` declarations, fetch those, parse them, and so on. Nothing executes until the whole static graph is fetched and instantiated. An unbundled graph that is five levels deep is a five-step request chain:
 
-```mermaid title="A module graph turns into a request chain"
-flowchart LR
-    accTitle: A module graph turns into a request chain
-    accDescr: Without modulepreload, the browser fetches pdp.js, parses it and discovers gallery.js and price.js, fetches those, parses gallery.js and discovers zoom.js, then fetches zoom.js. Only when the whole graph is loaded does the entry module execute. With modulepreload links for gallery.js, price.js and zoom.js in the HTML, all four modules are requested in parallel at the start.
-    subgraph Without["Without modulepreload"]
-        W1["pdp.js"] --> W2["gallery.js<br/>price.js"] --> W3["zoom.js"] --> WX["Execute graph"]
-    end
-    subgraph With["With modulepreload"]
-        P0["HTML"] --> P1["pdp.js"]
-        P0 --> P2["gallery.js"]
-        P0 --> P3["price.js"]
-        P0 --> P4["zoom.js"]
-        P1 --> PX["Execute graph"]
-        P2 --> PX
-        P3 --> PX
-        P4 --> PX
-    end
-```
+<Excalidraw
+  name="inside-the-browsers-resource-loading-pipeline-prioritization-discovery-and-scheduling/a-module-graph-turns-into-a-request-chain"
+  title="A module graph turns into a request chain"
+  description="Without modulepreload, the browser fetches pdp.js, parses it and discovers gallery.js and price.js, fetches those, parses gallery.js and discovers zoom.js, then fetches zoom.js. Only when the whole graph is loaded does the entry module execute. With modulepreload links for gallery.js, price.js and zoom.js in the HTML, all four modules are requested in parallel at the start."
+/>
 
 Bundlers flatten most of this in production. `modulepreload` handles what remains, typically the shared chunks of a split bundle: Vite, for example, injects `modulepreload` links for a chunk's dependencies automatically.
 
@@ -1342,29 +1247,11 @@ Bundlers flatten most of this in production. `modulepreload` handles what remain
 | `type="module"`    | Parser, preload scanner; deps after parse | In parallel, graph by graph | After parsing (or when ready with `async`) | Document order (without `async`) | No                       | Yes (without `async`)     | Check in DevTools           |
 | Dynamic `import()` | Runtime only                              | When called                 | When fetched and instantiated              | Promise order                    | No                       | Not related               | Check in DevTools           |
 
-```mermaid title="When each kind of script fetches and runs"
-gantt
-    accTitle: When each kind of script fetches and runs
-    accDescr: An illustrative timeline, not a measurement. HTML parsing runs from 0 to 100 ms except where a classic script blocks it from 20 to 50 ms while that script downloads and executes. An async script downloads from 10 to 40 ms and executes immediately at 40 ms, interrupting parsing. A defer script and a module script download in parallel during parsing and execute in order after parsing finishes at 100 ms, before DOMContentLoaded.
-    dateFormat x
-    axisFormat %L ms
-    section HTML parser
-    Parse                       :p1, 0, 20
-    Blocked by classic script   :crit, 20, 50
-    Parse                       :p2, 50, 100
-    section Classic script
-    Download                    :20, 45
-    Execute                     :crit, 45, 50
-    section async script
-    Download                    :10, 40
-    Execute                     :40, 44
-    section defer script
-    Download                    :12, 60
-    Execute                     :100, 106
-    section module script
-    Download graph              :15, 80
-    Execute                     :106, 112
-```
+<Excalidraw
+  name="inside-the-browsers-resource-loading-pipeline-prioritization-discovery-and-scheduling/when-each-kind-of-script-fetches-and-runs"
+  title="When each kind of script fetches and runs"
+  description="An illustrative timeline, not a measurement. HTML parsing runs from 0 to 100 ms except where a classic script blocks it from 20 to 50 ms while that script downloads and executes. An async script downloads from 10 to 40 ms and executes immediately at 40 ms, interrupting parsing. A defer script and a module script download in parallel during parsing and execute in order after parsing finishes at 100 ms, before DOMContentLoaded."
+/>
 
 The timeline is illustrative, not measured. Its point is the shape: only the classic script stops the parser, only `async` runs at an arbitrary moment, and `defer` and module scripts line up after parsing.
 
@@ -1605,22 +1492,11 @@ Every request goes through a scheduling step before it reaches the network:
 - **Stalled.** The request is ready but cannot proceed, for example because it is waiting for a connection to become available.
 - **Connection.** DNS lookup, initial connection and SSL phases appear only for requests that open a new connection.
 
-```mermaid title="Browser network request scheduling"
-flowchart TB
-    accTitle: Browser network request scheduling
-    accDescr: Requests from the parser, preload scanner, CSS engine and scripts enter the browser's request scheduler with their priorities. The scheduler checks the memory cache, HTTP cache and Service Worker first; a cache hit skips the network. Otherwise the request is queued by priority and may be held during tight mode. When dispatched, it looks for a reusable connection in the connection pool for its origin and credentials mode. If none exists it opens one with DNS, TCP and TLS, or QUIC. On HTTP/1.1 it occupies one of a limited number of connections per origin; on HTTP/2 and HTTP/3 it becomes a stream with a priority signal on a shared connection.
-    Src["Parser / preload scanner /<br/>CSS engine / scripts"] --> Sched["Request scheduler<br/>(priority-ordered)"]
-    Sched --> Cache{"Memory cache / HTTP cache /<br/>Service Worker hit?"}
-    Cache -->|"hit"| Done["Response without network"]
-    Cache -->|"miss"| Hold{"Throttled?<br/>(tight mode, limits)"}
-    Hold -->|"yes"| Sched
-    Hold -->|"no"| Pool{"Reusable connection<br/>for origin + credentials mode?"}
-    Pool -->|"yes"| Proto
-    Pool -->|"no"| Setup["DNS → TCP → TLS<br/>or QUIC handshake"]
-    Setup --> Proto{"Protocol"}
-    Proto -->|"HTTP/1.1"| H1["One request per connection<br/>at a time, limited connections"]
-    Proto -->|"HTTP/2, HTTP/3"| H2["Stream on shared connection<br/>+ priority signal"]
-```
+<Excalidraw
+  name="inside-the-browsers-resource-loading-pipeline-prioritization-discovery-and-scheduling/browser-network-request-scheduling"
+  title="Browser network request scheduling"
+  description="Requests from the parser, preload scanner, CSS engine and scripts enter the browser's request scheduler with their priorities. The scheduler checks the memory cache, HTTP cache and Service Worker first; a cache hit skips the network. Otherwise the request is queued by priority and may be held during tight mode. When dispatched, it looks for a reusable connection in the connection pool for its origin and credentials mode. If none exists it opens one with DNS, TCP and TLS, or QUIC. On HTTP/1.1 it occupies one of a limited number of connections per origin; on HTTP/2 and HTTP/3 it becomes a stream with a priority signal on a shared connection."
+/>
 
 Bandwidth allocation is not controlled by the browser alone. The browser chooses which requests are in flight and what priority signals to send; TCP or QUIC congestion control and the server's scheduling decide how the available bandwidth is divided among them.
 
@@ -1690,26 +1566,11 @@ Transport and connection setup decide how quickly bytes can flow once requests a
 
 The [Core Web Vitals post](/blog/web-performance-metrics-a-deep-dive-into-core-web-vitals) explains how each metric is measured. Here the question is narrower: which loading decisions move which metric.
 
-```mermaid title="How loading decisions map to Core Web Vitals"
-flowchart LR
-    accTitle: How loading decisions map to Core Web Vitals
-    accDescr: Render-blocking CSS and parser-blocking scripts affect FCP and LCP. LCP image discovery, priority, preload and lazy loading affect LCP through resource load delay and duration. Fonts affect FCP, LCP and CLS. JavaScript volume, code splitting and third-party scripts affect INP through main-thread contention. Image dimensions, lazy-loaded content and injected resources affect CLS.
-    CSS["Render-blocking CSS"] --> FCP
-    CSS --> LCP
-    JSB["Parser-blocking JS"] --> FCP
-    JSB --> LCP
-    IMG["LCP image discovery,<br/>priority, preload, lazy"] --> LCP
-    FONT["Fonts and font-display"] --> FCP
-    FONT --> LCP
-    FONT --> CLS
-    JS["JS volume, code splitting,<br/>third parties"] --> INP
-    JS --> LCP
-    DIM["Dimensions, lazy content,<br/>injected elements"] --> CLS
-    FCP(["FCP"])
-    LCP(["LCP"])
-    INP(["INP"])
-    CLS(["CLS"])
-```
+<Excalidraw
+  name="inside-the-browsers-resource-loading-pipeline-prioritization-discovery-and-scheduling/how-loading-decisions-map-to-core-web-vitals"
+  title="How loading decisions map to Core Web Vitals"
+  description="Render-blocking CSS and parser-blocking scripts affect FCP and LCP. LCP image discovery, priority, preload and lazy loading affect LCP through resource load delay and duration. Fonts affect FCP, LCP and CLS. JavaScript volume, code splitting and third-party scripts affect INP through main-thread contention. Image dimensions, lazy-loaded content and injected resources affect CLS."
+/>
 
 ### LCP
 
@@ -2317,23 +2178,11 @@ export async function renderGallery() {
 
 **Scenario (hypothetical).** A product detail page reports a poor LCP in field data. The hero image is already AVIF, correctly sized at 95 KB for mobile. The team's first instinct is to add `<link rel="preload">` for it. Instead, investigate in order of the LCP subparts, because each candidate cause has a distinct signature.
 
-```mermaid title="A systematic LCP investigation"
-flowchart TB
-    accTitle: A systematic LCP investigation
-    accDescr: Identify the LCP element first. If TTFB is a large share, fix the server. Otherwise compare when the LCP resource starts with when the first resource starts. A late start means a discovery or priority problem: check the initiator for CSS or JavaScript, check for loading lazy, check initial priority, and check for connection setup to another origin. If the start is early but the download is long, look at size and contention. If the image finished long before it was painted, the problem is render delay: render-blocking resources, main-thread long tasks, or client rendering.
-    A["Identify LCP element<br/>(Performance panel)"] --> B{"TTFB a large share?"}
-    B -->|"yes"| B1["Server, CDN, redirects"]
-    B -->|"no"| C{"LCP request starts<br/>much later than first resource?"}
-    C -->|"yes: load delay"| D{"Initiator?"}
-    D -->|"stylesheet"| D1["CSS background:<br/>use img or preload"]
-    D -->|"script"| D2["JS-rendered:<br/>server-render or preload"]
-    D -->|"parser, but late"| D3{"loading=lazy?<br/>initial priority Low?"}
-    D3 --> D4["Remove lazy,<br/>add fetchpriority=high"]
-    C -->|"no"| E{"Download long?"}
-    E -->|"yes: load duration"| E1["Contention, priority,<br/>connection setup, size"]
-    E -->|"no"| F{"Image loaded long<br/>before LCP?"}
-    F -->|"yes: render delay"| F1["Render-blocking CSS/JS,<br/>long tasks, hydration"]
-```
+<Excalidraw
+  name="inside-the-browsers-resource-loading-pipeline-prioritization-discovery-and-scheduling/a-systematic-lcp-investigation"
+  title="A systematic LCP investigation"
+  description="Identify the LCP element first. If TTFB is a large share, fix the server. Otherwise compare when the LCP resource starts with when the first resource starts. A late start means a discovery or priority problem: check the initiator for CSS or JavaScript, check for loading lazy, check initial priority, and check for connection setup to another origin. If the start is early but the download is long, look at size and contention. If the image finished long before it was painted, the problem is render delay: render-blocking resources, main-thread long tasks, or client rendering."
+/>
 
 **Step 1: Identify the LCP element.** Record a load in the Performance panel with Slow 4G and 4x CPU throttling. Click the LCP marker. Confirm the element is the hero `<img>` and not, say, a text block or a cookie banner. If it is a different element, everything else in the investigation changes.
 
@@ -2391,48 +2240,11 @@ This section designs a loading strategy for a **hypothetical** e-commerce produc
 
 ### Discovery map and critical request chain
 
-```mermaid title="Product page resource loading architecture"
-flowchart TB
-    accTitle: Product page resource loading architecture
-    accDescr: The HTML document contains inline critical CSS, a preconnect to the image CDN, a font preload, the hero img with fetchpriority high, the full stylesheet, and the deferred app bundle with modulepreload links. Critical resources are the HTML, critical CSS, hero image and heading font. Important non-blocking resources are the full CSS, app bundle, visible thumbnails and product API. Deferred resources are lazy images, the reviews widget, recommendations API and analytics, loaded after load or when near the viewport. Speculative resources are prefetched or prerendered next pages. On-demand resources are the size guide and zoom viewer, imported on interaction.
-    HTML["HTML (server-rendered)"]
-    subgraph C1["1. Critical"]
-        CCSS["Inline critical CSS"]
-        HERO["Hero img<br/>fetchpriority=high"]
-        HFONT["Heading font<br/>preload"]
-    end
-    subgraph C2["2. Important, non-blocking"]
-        FCSS["Full CSS<br/>(non-blocking)"]
-        APP["App bundle<br/>type=module + modulepreload"]
-        THUMB["Visible thumbnails"]
-        API["Product API<br/>(from app)"]
-    end
-    subgraph C3["3. Deferred"]
-        LAZY["Below-fold images<br/>loading=lazy"]
-        REV["Reviews widget<br/>(near viewport)"]
-        RECS["Recommendations API<br/>priority=low"]
-        ANA["Analytics<br/>(after load)"]
-    end
-    subgraph C4["4. Speculative"]
-        SPEC["Speculation Rules<br/>prefetch / prerender"]
-    end
-    subgraph C5["5. On demand"]
-        MOD["Size guide, zoom,<br/>chat: import()"]
-    end
-    HTML --> CCSS
-    HTML --> HERO
-    HTML --> HFONT
-    HTML --> FCSS
-    HTML --> APP
-    HTML --> THUMB
-    HTML --> LAZY
-    APP --> API
-    APP --> RECS
-    APP --> REV
-    APP --> MOD
-    HTML --> ANA
-    HTML --> SPEC
-```
+<Excalidraw
+  name="inside-the-browsers-resource-loading-pipeline-prioritization-discovery-and-scheduling/product-page-resource-loading-architecture"
+  title="Product page resource loading architecture"
+  description="The HTML document contains inline critical CSS, a preconnect to the image CDN, a font preload, the hero img with fetchpriority high, the full stylesheet, and the deferred app bundle with modulepreload links. Critical resources are the HTML, critical CSS, hero image and heading font. Important non-blocking resources are the full CSS, app bundle, visible thumbnails and product API. Deferred resources are lazy images, the reviews widget, recommendations API and analytics, loaded after load or when near the viewport. Speculative resources are prefetched or prerendered next pages. On-demand resources are the size guide and zoom viewer, imported on interaction."
+/>
 
 The critical chain is deliberately one link deep: HTML, then the hero image, the heading font and the full CSS in parallel. Nothing critical depends on CSS or JavaScript to be discovered.
 
@@ -2748,37 +2560,11 @@ Each discovered request gets a **priority** from browser heuristics: its destina
 
 The browser's **scheduler** then decides when each request may go: important requests immediately, less important ones possibly held during the critical first phase. The request needs a **connection**, whose setup cost depends on DNS, TCP, TLS or QUIC and on whether one can be reused. The **transport** shares bandwidth among active requests, with HTTP/2 and HTTP/3 relaying the browser's priority signals to a server that may or may not honour them. Finally, the response is **processed**: CSS into the CSSOM, scripts executed on the main thread, images decoded, fonts loaded. Only then does **rendering** turn it all into pixels, and the order in which those pixels appear is what users and Core Web Vitals measure.
 
-```mermaid title="The complete browser resource loading pipeline"
-flowchart TB
-    accTitle: The complete browser resource loading pipeline
-    accDescr: Navigation leads through DNS, connection and the HTML response. HTML parsing builds the DOM while the preload scanner reads ahead. Resource discovery happens through the parser, the scanner, the CSS engine and JavaScript, and processing of CSS and JS reveals further resources in a feedback loop. Each resource gets a priority from browser heuristics, adjusted by fetchpriority. Resource hints feed in early discovery, early connections and future navigation preparation. Lazy loading and script strategies defer some requests. The scheduler queues and dispatches requests to connections over HTTP/1.1, HTTP/2 or HTTP/3. Responses are processed: CSS into the CSSOM, JS executed, images decoded, fonts loaded. Rendering performs style, layout, paint and compositing, producing FCP and LCP, while main-thread work affects INP and late content affects CLS.
-    NAV["Navigation<br/>redirects, DNS, TCP/TLS or QUIC, TTFB"] --> PARSE["HTML parsing<br/>tokenizer + tree builder"]
-    NAV --> HINTS0["Early Hints / Link headers"]
-    PARSE --> DISC
-    SCAN["Preload scanner<br/>reads ahead of parser"] --> DISC
-    PARSE --> SCAN
-    subgraph DISC["Resource discovery"]
-        D1["HTML elements"]
-        D2["CSS: imports, url(), fonts"]
-        D3["JS: import(), fetch, DOM"]
-    end
-    HINTS0 --> HINTS
-    PARSE --> HINTS["Resource hints<br/>preload, modulepreload, preconnect,<br/>dns-prefetch, prefetch, speculation rules"]
-    HINTS --> DISC
-    HINTS --> CONN
-    DISC --> DEFER{"Deferred?<br/>loading=lazy, defer, import()"}
-    DEFER -->|"later"| DISC
-    DEFER -->|"now"| PRIO["Priority<br/>heuristics + fetchpriority,<br/>updated after layout"]
-    PRIO --> SCHED["Scheduler<br/>cache check, queue, throttle"]
-    SCHED --> CONN["Connections<br/>pool, reuse, coalescing"]
-    CONN --> NET["Transport<br/>HTTP/1.1, HTTP/2, HTTP/3<br/>server ordering, bandwidth"]
-    NET --> PROC["Processing<br/>CSSOM, script execution,<br/>decode, font load"]
-    PROC -->|"reveals more resources"| DISC
-    PROC -->|"unblocks parser"| PARSE
-    PROC --> REND["Rendering<br/>style, layout, paint, composite"]
-    REND -->|"viewport known: re-prioritize images"| PRIO
-    REND --> CWV(["FCP, LCP, INP, CLS"])
-```
+<Excalidraw
+  name="inside-the-browsers-resource-loading-pipeline-prioritization-discovery-and-scheduling/the-complete-browser-resource-loading-pipeline"
+  title="The complete browser resource loading pipeline"
+  description="Navigation leads through DNS, connection and the HTML response. HTML parsing builds the DOM while the preload scanner reads ahead. Resource discovery happens through the parser, the scanner, the CSS engine and JavaScript, and processing of CSS and JS reveals further resources in a feedback loop. Each resource gets a priority from browser heuristics, adjusted by fetchpriority. Resource hints feed in early discovery, early connections and future navigation preparation. Lazy loading and script strategies defer some requests. The scheduler queues and dispatches requests to connections over HTTP/1.1, HTTP/2 or HTTP/3. Responses are processed: CSS into the CSSOM, JS executed, images decoded, fonts loaded. Rendering performs style, layout, paint and compositing, producing FCP and LCP, while main-thread work affects INP and late content affects CLS."
+/>
 
 The diagram has three feedback loops, and they explain most loading behaviour: processing reveals new resources (the source of request chains), processing unblocks the parser (the cost of blocking scripts and CSS), and rendering informs priority (the reason images are promoted late).
 

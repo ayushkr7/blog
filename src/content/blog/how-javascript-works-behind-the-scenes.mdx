@@ -6,6 +6,7 @@ tags: [javascript, internals, event-loop]
 ---
 
 import Note from '../../components/Note.astro';
+import Excalidraw from '../../components/Excalidraw.astro';
 
 Here’s a short program. Before you read on, try to work out what it prints.
 
@@ -111,24 +112,11 @@ An **engine** is the program that executes JavaScript. V8 runs Chrome, Edge, Nod
 
 An engine on its own can’t start a timer or read a file. A **runtime** is an engine plus everything around it:
 
-```mermaid title="What a runtime is made of"
-flowchart LR
-  accTitle: What a runtime is made of
-  accDescr: A runtime contains the engine, which holds the call stack and the heap, along with host APIs, task queues and the event loop. Code on the call stack calls host APIs. When a host API finishes it adds a callback to a queue, and the event loop moves callbacks from the queues onto the call stack when the stack is empty.
-  subgraph runtime["Runtime: a browser or Node"]
-    subgraph engine["Engine"]
-      stack["Call stack"]
-      heap["Heap"]
-    end
-    apis["Host APIs: timers, fetch, DOM, fs"]
-    queues["Task and microtask queues"]
-    loop{{"Event loop"}}
-  end
-  stack -- "calls" --> apis
-  apis -- "queue a callback when done" --> queues
-  queues --> loop
-  loop -- "runs it when the stack is empty" --> stack
-```
+<Excalidraw
+  name="how-javascript-works-behind-the-scenes/what-a-runtime-is-made-of"
+  title="What a runtime is made of"
+  description="A runtime contains the engine, which holds the call stack and the heap, along with host APIs, task queues and the event loop. Code on the call stack calls host APIs. When a host API finishes it adds a callback to a queue, and the event loop moves callbacks from the queues onto the call stack when the stack is empty."
+/>
 
 |                  | Browser                                   | Node                            |
 | ---------------- | ----------------------------------------- | ------------------------------- |
@@ -143,21 +131,11 @@ We’ll get to the parts outside the engine in [the event loop](#the-event-loop)
 
 There’s no separate compile step you run yourself. V8 compiles your code while it runs, in stages, trading compile time against how fast the result executes:
 
-```mermaid title="How V8 runs your code"
-flowchart TD
-  accTitle: How V8 runs your code
-  accDescr: Source text goes through the parser and becomes a syntax tree with scope information. Ignition turns that into bytecode and interprets it. Warm functions move up to the Sparkplug baseline compiler, hot functions to the Maglev optimising compiler, and very hot functions to TurboFan. If an assumption made by Maglev or TurboFan turns out to be wrong, execution falls back to unoptimised code: Sparkplug if the function has baseline code, otherwise the interpreter.
-  source([Source text]) --> parser[Parser]
-  parser --> ast[Syntax tree and scopes]
-  ast --> ignition
-  subgraph unoptimised["Unoptimised code"]
-    ignition["Ignition: bytecode interpreter"] -- "warm" --> sparkplug["Sparkplug: baseline compiler"]
-  end
-  sparkplug -- "hot" --> maglev["Maglev: fast optimising compiler"]
-  maglev -- "very hot" --> turbofan["TurboFan: top optimising compiler"]
-  maglev -. "assumption broken" .-> unoptimised
-  turbofan -. "assumption broken" .-> unoptimised
-```
+<Excalidraw
+  name="how-javascript-works-behind-the-scenes/how-v8-runs-your-code"
+  title="How V8 runs your code"
+  description="Source text goes through the parser and becomes a syntax tree with scope information. Ignition turns that into bytecode and interprets it. Warm functions move up to the Sparkplug baseline compiler, hot functions to the Maglev optimising compiler, and very hot functions to TurboFan. If an assumption made by Maglev or TurboFan turns out to be wrong, execution falls back to unoptimised code: Sparkplug if the function has baseline code, otherwise the interpreter."
+/>
 
 **Parsing** comes first. The parser turns text into a syntax tree. This line:
 
@@ -289,15 +267,11 @@ node --allow-natives-syntax shapes.js
 
 `a` and `c` hold the same data but were built in a different order, so they end up with different hidden classes. Each added property is a transition from one hidden class to the next:
 
-```mermaid title="Hidden class transitions"
-flowchart LR
-  accTitle: Hidden class transitions
-  accDescr: Starting from the empty object, adding x and then y leads to one hidden class. Adding y and then x leads to a different hidden class, even though both end up with the same two properties.
-  empty["empty object"] -- "add x" --> x["x"]
-  x -- "add y" --> xy["x, y (a and b)"]
-  empty -- "add y" --> y["y"]
-  y -- "add x" --> yx["y, x (c)"]
-```
+<Excalidraw
+  name="how-javascript-works-behind-the-scenes/hidden-class-transitions"
+  title="Hidden class transitions"
+  description="Starting from the empty object, adding x and then y leads to one hidden class. Adding y and then x leads to a different hidden class, even though both end up with the same two properties."
+/>
 
 With a hidden class in place, a property read can compile down to two steps: check the hidden class, then load from a known offset. The outcome gets remembered in that read’s feedback slot, which is called an **inline cache**. It’s _monomorphic_ if it has seen one shape, _polymorphic_ for two to four, and _megamorphic_ beyond that, when V8 gives up on tracking shapes at that spot and uses a slower general lookup. The difference is easy to measure:
 
@@ -371,23 +345,11 @@ const total = addTax(100);
 console.log(total); // 120
 ```
 
-```mermaid title="The call stack while invoice.js runs"
-sequenceDiagram
-  accTitle: The call stack while invoice.js runs
-  accDescr: The global context starts first with its declarations created. It calls addTax with 100, which pushes a new context holding amount and tax. addTax calls round with 120, which pushes a third context. round returns 120 and is popped, then addTax returns 120 and is popped, and the global context assigns total.
-  participant G as Global context
-  participant A as addTax context
-  participant R as round context
-  activate G
-  Note over G: Bindings created
-  G->>+A: addTax(100)
-  Note over A: amount 100, tax 20
-  A->>+R: round(120)
-  R-->>-A: 120, popped
-  A-->>-G: 120, popped
-  Note over G: total assigned
-  deactivate G
-```
+<Excalidraw
+  name="how-javascript-works-behind-the-scenes/the-call-stack-while-invoice-js-runs"
+  title="The call stack while invoice.js runs"
+  description="The global context starts first with its declarations created. It calls addTax with 100, which pushes a new context holding amount and tax. addTax calls round with 120, which pushes a third context. round returns 120 and is popped, then addTax returns 120 and is popped, and the global context assigns total."
+/>
 
 Here’s the stack at the moment `round` is running:
 
@@ -500,21 +462,11 @@ caller(); // global
 
 If JavaScript looked up variables through whoever called the function, this would print `caller`. It prints `global`, because `printWho` was _written_ at the top level. When a function is created it stores a reference to the environment it was created in, and every environment points to the one outside it. That linked list is the **scope chain**, and it has nothing to do with the call stack:
 
-```mermaid title="The call stack and the scope chain are different things"
-flowchart LR
-  accTitle: The call stack and the scope chain are different things
-  accDescr: At the moment printWho runs, the call stack has printWho on top of caller on top of global. The scope chains are separate. printWho's scope points directly to the global scope, where who is global. caller's scope, where who is caller, also points to the global scope, so printWho never sees caller's who.
-  subgraph scopeChain["Scope chain, decided by the source"]
-    direction TB
-    p2["printWho scope"] --> g2["global scope: who is 'global'"]
-    c2["caller scope: who is 'caller'"] --> g2
-  end
-  subgraph callStack["Call stack, decided at run time"]
-    direction TB
-    p1["printWho"] --> c1["caller"]
-    c1 --> g1["global"]
-  end
-```
+<Excalidraw
+  name="how-javascript-works-behind-the-scenes/the-call-stack-and-the-scope-chain-are-different-things"
+  title="The call stack and the scope chain are different things"
+  description="At the moment printWho runs, the call stack has printWho on top of caller on top of global. The scope chains are separate. printWho's scope points directly to the global scope, where who is global. caller's scope, where who is caller, also points to the global scope, so printWho never sees caller's who."
+/>
 
 A lookup starts in the current environment and walks outward until it finds the name. It never goes inward, and it stops at the first match, which is how **shadowing** works:
 
@@ -620,21 +572,11 @@ Return
 
 `CreateFunctionContext` allocates an object **on the heap** to hold `count`. `CreateClosure` makes the `increment` function and links it to that object. (`LdaTheHole` gets its own explanation [in a moment](#how-v8-implements-it).) A closure is just a function plus a pointer to a heap-allocated context, and each call to `makeCounter` makes a new pair:
 
-```mermaid title="Two closures, two contexts"
-flowchart LR
-  accTitle: Two closures, two contexts
-  accDescr: The variables first and second each point to a separate increment closure on the heap. Each closure points to its own context object. The context for first holds count equal to 2, and the context for second holds count equal to 1.
-  subgraph vars["Variables"]
-    first["first"]
-    second["second"]
-  end
-  subgraph heap["Heap"]
-    f1["increment closure"] --> c1["Context: count is 2"]
-    f2["increment closure"] --> c2["Context: count is 1"]
-  end
-  first --> f1
-  second --> f2
-```
+<Excalidraw
+  name="how-javascript-works-behind-the-scenes/two-closures-two-contexts"
+  title="Two closures, two contexts"
+  description="The variables first and second each point to a separate increment closure on the heap. Each closure points to its own context object. The context for first holds count equal to 2, and the context for second holds count equal to 1."
+/>
 
 <Note>
   V8’s `Context` objects correspond to the spec’s _environments_, not to execution contexts. The naming is unfortunate.
@@ -682,17 +624,11 @@ During the creation stage, the engine scans a scope for declarations and creates
 | `class`                      | Yes                             | Uninitialised (TDZ)        | Block                        | No                               |
 | Function expression or arrow | Follows its variable            | Follows its variable       | Follows its variable         | Follows its variable             |
 
-```mermaid title="The life of a binding"
-flowchart TD
-  accTitle: The life of a binding
-  accDescr: When a scope is entered, a binding is created for each declaration. A var binding holds undefined and is readable straight away. A function declaration holds the function and is callable straight away. A let, const or class binding is uninitialised, and this period is the temporal dead zone. Any access during it throws a ReferenceError. Once the declaration runs, the binding is readable.
-  enter([Scope entered]) --> kind{Declared with}
-  kind -- "var" --> undef["Holds undefined"]
-  kind -- "function" --> fn["Holds the function"]
-  kind -- "let, const, class" --> tdz["Uninitialised (TDZ)"]
-  tdz -- "any access" --> err([ReferenceError])
-  tdz -- "declaration runs" --> ready["Holds its value"]
-```
+<Excalidraw
+  name="how-javascript-works-behind-the-scenes/the-life-of-a-binding"
+  title="The life of a binding"
+  description="When a scope is entered, a binding is created for each declaration. A var binding holds undefined and is readable straight away. A function declaration holds the function and is callable straight away. A let, const or class binding is uninitialised, and this period is the temporal dead zone. Any access during it throws a ReferenceError. Once the declaration runs, the binding is readable."
+/>
 
 ### `let` and `const` are hoisted too
 
@@ -912,22 +848,11 @@ There are only a few ways to call a function:
 
 They apply in that order, which you can follow as a decision:
 
-```mermaid title="Working out what this is"
-flowchart TD
-  accTitle: Working out what this is
-  accDescr: If the function is an arrow function, this comes from the enclosing scope. Otherwise, if it was called with new, this is the new object. Otherwise, if it is bound or called with call or apply, this is the object passed. Otherwise, if it was called as a property of an object, this is that object. Otherwise, this is undefined in strict mode and globalThis in sloppy mode.
-  start([A function is called]) --> arrow{Arrow function?}
-  arrow -- "yes" --> lexical["this from the enclosing scope"]
-  arrow -- "no" --> isNew{Called with new?}
-  isNew -- "yes" --> created["The new object"]
-  isNew -- "no" --> bound{"Bound, or call or apply?"}
-  bound -- "yes" --> explicit["The object you passed"]
-  bound -- "no" --> method{"Called as obj.fn()?"}
-  method -- "yes" --> receiver["obj"]
-  method -- "no" --> strict{Strict mode?}
-  strict -- "yes" --> undef["undefined"]
-  strict -- "no" --> globalObject["globalThis"]
-```
+<Excalidraw
+  name="how-javascript-works-behind-the-scenes/working-out-what-this-is"
+  title="Working out what this is"
+  description="If the function is an arrow function, this comes from the enclosing scope. Otherwise, if it was called with new, this is the new object. Otherwise, if it is bound or called with call or apply, this is the object passed. Otherwise, if it was called as a property of an object, this is that object. Otherwise, this is undefined in strict mode and globalThis in sloppy mode."
+/>
 
 The explicit forms in action:
 
@@ -1285,15 +1210,11 @@ console.log(typeof Dog); // function
 
 `rex` owns one property. Everything else is found by following the chain:
 
-```mermaid title="The prototype chain of rex"
-flowchart TD
-  accTitle: The prototype chain of rex
-  accDescr: The object rex holds name and links to Dog.prototype, which holds speak. Dog.prototype links to Animal.prototype, which holds another speak. Animal.prototype links to Object.prototype, which holds toString and other built-ins, and that links to null.
-  rex["rex: name"] --> dog["Dog.prototype: speak"]
-  dog --> animal["Animal.prototype: speak"]
-  animal --> object["Object.prototype: toString, ..."]
-  object --> nothing["null"]
-```
+<Excalidraw
+  name="how-javascript-works-behind-the-scenes/the-prototype-chain-of-rex"
+  title="The prototype chain of rex"
+  description="The object rex holds name and links to Dog.prototype, which holds speak. Dog.prototype links to Animal.prototype, which holds another speak. Animal.prototype links to Object.prototype, which holds toString and other built-ins, and that links to null."
+/>
 
 Here’s roughly what `new` does, written as a function:
 
@@ -1368,22 +1289,11 @@ console.log(me === friend); // true
 console.log({ a: 1 } === { a: 1 }); // false
 ```
 
-```mermaid title="Copying a primitive and copying a reference"
-flowchart LR
-  accTitle: Copying a primitive and copying a reference
-  accDescr: The variables score and copy each hold their own number, 10 and 20. The variables me and friend each hold a pointer, and both pointers lead to the same single object on the heap, with age 31.
-  subgraph variables["Variables"]
-    score["score: 10"]
-    copy["copy: 20"]
-    me["me: pointer"]
-    friend["friend: pointer"]
-  end
-  subgraph heap["Heap"]
-    person["age: 31"]
-  end
-  me --> person
-  friend --> person
-```
+<Excalidraw
+  name="how-javascript-works-behind-the-scenes/copying-a-primitive-and-copying-a-reference"
+  title="Copying a primitive and copying a reference"
+  description="The variables score and copy each hold their own number, 10 and 20. The variables me and friend each hold a pointer, and both pointers lead to the same single object on the heap, with age 31."
+/>
 
 The usual explanation is that primitives live on the stack and objects on the heap. It’s a fine first model, but the spec says nothing of the sort, and V8 doesn’t work that way. Here’s what it does with some primitives:
 
@@ -1486,15 +1396,11 @@ console.log(original.address.city); // Paris
 console.log(copy.address === original.address); // true
 ```
 
-```mermaid title="What a shallow copy shares"
-flowchart LR
-  accTitle: What a shallow copy shares
-  accDescr: The variables original and copy point to two separate outer objects, with different names, Ada and Lin. Each outer object has an address property, and both address properties point to the same single nested object, whose city is Paris.
-  originalVar["original"] --> outerA["name: Ada"]
-  copyVar["copy"] --> outerB["name: Lin"]
-  outerA -- "address" --> nested["city: Paris"]
-  outerB -- "address" --> nested
-```
+<Excalidraw
+  name="how-javascript-works-behind-the-scenes/what-a-shallow-copy-shares"
+  title="What a shallow copy shares"
+  description="The variables original and copy point to two separate outer objects, with different names, Ada and Lin. Each outer object has an address property, and both address properties point to the same single nested object, whose city is Paris."
+/>
 
 Spread, `Object.assign`, `[...array]`, `slice`, `concat`, `Array.from` and `map((x) => x)` are all shallow. So are the newer non-mutating array methods like `toSorted`, `toReversed` and `with`: you get a new array holding the same objects.
 
@@ -1644,18 +1550,11 @@ You never free memory in JavaScript. The engine works out what you can no longer
 
 The rule is **reachability**. Some things are always considered alive: the global object, the variables in every frame on the call stack, and references held by the host. Those are the **roots**. Anything you can reach from a root by following pointers stays. Everything else is garbage.
 
-```mermaid title="What the collector can reach"
-flowchart LR
-  accTitle: What the collector can reach
-  accDescr: From the roots, the collector follows pointers to user, then profile, then avatar, so all three stay alive. Two other objects, a and b, point at each other, but nothing reachable points to either of them, so both get collected.
-  roots(["Roots: globals, call stack, host"]) --> user["user"]
-  user --> profile["profile"]
-  profile --> avatar["avatar"]
-  subgraph garbage["Unreachable, so collected"]
-    a["a"] --> b["b"]
-    b --> a
-  end
-```
+<Excalidraw
+  name="how-javascript-works-behind-the-scenes/what-the-collector-can-reach"
+  title="What the collector can reach"
+  description="From the roots, the collector follows pointers to user, then profile, then avatar, so all three stay alive. Two other objects, a and b, point at each other, but nothing reachable points to either of them, so both get collected."
+/>
 
 Note the cycle at the bottom. A simple reference counter would keep `a` and `b` forever, since each still has a reference. Tracing from the roots has no such problem. I built 200,000 pairs of objects that point at each other and dropped them all, and after a collection the heap had grown by 0.0 MB.
 
@@ -1680,17 +1579,11 @@ trusted_space            0.9 MB
 large_object_space       0.3 MB
 ```
 
-```mermaid title="An object’s life in V8’s heap"
-flowchart TD
-  accTitle: An object's life in V8's heap
-  accDescr: A new object is allocated in the young generation. If it is dead at the next scavenge it is reclaimed. If it survives one scavenge it stays in the young generation as an intermediate object. If it survives a second scavenge it is moved to the old generation, where it is reclaimed by a major collection once it becomes unreachable.
-  alloc([New object]) --> nursery["Young generation"]
-  nursery -- "dead at next scavenge" --> freedA([Reclaimed])
-  nursery -- "survives one scavenge" --> intermediate["Young generation, intermediate"]
-  intermediate -- "dead at next scavenge" --> freedB([Reclaimed])
-  intermediate -- "survives a second scavenge" --> old["Old generation"]
-  old -- "unreachable at a major GC" --> freedC([Reclaimed])
-```
+<Excalidraw
+  name="how-javascript-works-behind-the-scenes/an-object-s-life-in-v8-s-heap"
+  title="An object’s life in V8’s heap"
+  description="A new object is allocated in the young generation. If it is dead at the next scavenge it is reclaimed. If it survives one scavenge it stays in the young generation as an intermediate object. If it survives a second scavenge it is moved to the old generation, where it is reclaimed by a major collection once it becomes unreachable."
+/>
 
 ### Minor GC: the Scavenger
 
@@ -1873,17 +1766,11 @@ We now have a single thread and a call stack. So how does a program wait for a n
 
 It doesn’t wait. Your code asks the host to do something and returns. When the host finishes, it puts a callback in a queue. The **event loop** takes things off the queues and runs them, one at a time, whenever the stack is empty.
 
-```mermaid title="One turn of the event loop in a browser"
-flowchart TD
-  accTitle: One turn of the event loop in a browser
-  accDescr: The script runs first. Then the loop drains the microtask queue completely. Next, if it is time to render, the browser does style, layout and paint. Then it takes one task from a task queue, runs it, and goes back to draining microtasks.
-  script([The script runs]) --> micro["Run every microtask, until the queue is empty"]
-  micro --> render{Time to render?}
-  render -- "yes" --> paint["Style, layout, paint"]
-  render -- "no" --> task["Take one task from a queue and run it"]
-  paint --> task
-  task --> micro
-```
+<Excalidraw
+  name="how-javascript-works-behind-the-scenes/one-turn-of-the-event-loop-in-a-browser"
+  title="One turn of the event loop in a browser"
+  description="The script runs first. Then the loop drains the microtask queue completely. Next, if it is time to render, the browser does style, layout and paint. Then it takes one task from a task queue, runs it, and goes back to draining microtasks."
+/>
 
 There are two kinds of queue, and the difference between them explains most ordering puzzles:
 
@@ -1999,20 +1886,11 @@ ResumeGenerator r0, r0-r2
 
 At an `await`, V8 copies the function’s registers into a generator object **on the heap** and removes the frame from the stack. Later, a microtask copies them back and jumps to where it left off. Async functions and generators are the only code whose execution context can leave the stack and come back to it.
 
-```mermaid title="What await does to the call stack"
-sequenceDiagram
-  accTitle: What await does to the call stack
-  accDescr: The script calls loadUser, which runs until its first await. Its registers are then saved to an object on the heap and it leaves the call stack, and the caller carries on. When the awaited promise settles, a continuation is added to the microtask queue. Once the stack is empty, the continuation runs, restores the registers and resumes the function after the await.
-  participant S as Call stack
-  participant H as Heap
-  participant Q as Microtask queue
-  S->>S: Run to the first await
-  S->>H: Save registers
-  Note over S: loadUser leaves the stack
-  H->>Q: Promise settled
-  Q->>S: Stack empty, resume
-  H->>S: Restore registers
-```
+<Excalidraw
+  name="how-javascript-works-behind-the-scenes/what-await-does-to-the-call-stack"
+  title="What await does to the call stack"
+  description="The script calls loadUser, which runs until its first await. Its registers are then saved to an object on the heap and it leaves the call stack, and the caller carries on. When the awaited promise settles, a continuation is added to the microtask queue. Once the stack is empty, the continuation runs, restores the registers and resumes the function after the await."
+/>
 
 ### Node’s event loop
 

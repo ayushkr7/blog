@@ -6,6 +6,7 @@ tags: [browsers, rendering, performance, core-web-vitals, internals]
 ---
 
 import Note from '../../components/Note.astro';
+import Excalidraw from '../../components/Excalidraw.astro';
 
 A browser engine is, at its core, a pipeline of transformations. Bytes become tokens, tokens become a tree, the tree is annotated with styles, styled boxes receive geometry, geometry becomes drawing commands, drawing commands become pixels, and pixels from many sources are assembled into a frame. Each transformation exists because the next stage needs data in a shape the previous stage could not provide.
 
@@ -28,28 +29,11 @@ From this point on, almost everything in this post happens inside the renderer p
 
 The **critical rendering path** is the minimal sequence of work required to produce the first frame: fetch HTML, parse it into a DOM, fetch and parse render-blocking CSS into a CSSOM, compute styles, lay out, paint, and composite. Any resource that must be processed before that first frame (blocking stylesheets, parser-blocking scripts) sits on the critical path, and its latency is added directly to the time a user stares at a blank screen.
 
-```mermaid title="From URL to pixels"
-flowchart LR
-    accTitle: From URL to pixels
-    accDescr: In the browser process and network service, the URL goes through DNS and connection setup, the HTTP request and response headers, and security checks that pick a renderer. The navigation commits and streams the body to the renderer process, where HTML becomes the DOM and CSS becomes the CSSOM. Both feed style, then layout, paint, and composite and raster, before the GPU sends the frame to the display.
-    subgraph Browser["Browser process / network service"]
-        A["URL entered"] --> B["DNS + connection<br/>TCP/TLS or QUIC"]
-        B --> C["HTTP request /<br/>response headers"]
-        C --> D["Security checks,<br/>pick renderer"]
-    end
-    D -->|"commit navigation,<br/>stream body"| E
-
-    subgraph Renderer["Renderer process"]
-        E["HTML bytes"] --> F["DOM"]
-        G["CSS bytes"] --> H["CSSOM"]
-        F --> I["Style"]
-        H --> I
-        I --> J["Layout"]
-        J --> K["Paint"]
-        K --> L["Composite /<br/>Raster"]
-    end
-    L --> M["GPU → Display"]
-```
+<Excalidraw
+  name="inside-the-browser-rendering-pipeline-from-html-to-pixels/from-url-to-pixels"
+  title="From URL to pixels"
+  description="In the browser process and network service, the URL goes through DNS and connection setup, the HTTP request and response headers, and security checks that pick a renderer. The navigation commits and streams the body to the renderer process, where HTML becomes the DOM and CSS becomes the CSSOM. Both feed style, then layout, paint, and composite and raster, before the GPU sends the frame to the display."
+/>
 
 The rest of the post takes each box in turn and asks: what goes in, what comes out, and what invalidates it.
 
@@ -212,34 +196,11 @@ The `<script>` element’s attributes change two independent things: whether **f
 </html>
 ```
 
-```mermaid title="How classic, deferred and async scripts load"
-sequenceDiagram
-    accTitle: How classic, deferred and async scripts load
-    accDescr: A classic script pauses the parser while it is fetched and executed, and then parsing resumes. A deferred or module script is fetched in parallel while parsing continues, and runs in order once parsing completes, before DOMContentLoaded. An async script is fetched in parallel and runs as soon as it arrives, with the parser yielding to it.
-    participant P as HTML parser
-    participant N as Network
-    participant JS as JS execution
-
-    Note over P,JS: Classic script
-    P->>N: fetch legacy.js
-    Note over P: parsing paused
-    N-->>JS: legacy.js arrives
-    JS->>JS: execute
-    JS-->>P: resume parsing
-
-    Note over P,JS: defer / module
-    P->>N: fetch app.js (parallel)
-    P->>P: keep parsing
-    N-->>JS: app.js arrives (held)
-    P->>JS: parsing complete
-    JS->>JS: execute in order, then DOMContentLoaded
-
-    Note over P,JS: async
-    P->>N: fetch ads.js (parallel)
-    P->>P: keep parsing
-    N-->>JS: ads.js arrives
-    JS->>JS: execute immediately (parser yields)
-```
+<Excalidraw
+  name="inside-the-browser-rendering-pipeline-from-html-to-pixels/how-classic-deferred-and-async-scripts-load"
+  title="How classic, deferred and async scripts load"
+  description="A classic script pauses the parser while it is fetched and executed, and then parsing resumes. A deferred or module script is fetched in parallel while parsing continues, and runs in order once parsing completes, before DOMContentLoaded. An async script is fetched in parallel and runs as soon as it arrives, with the parser yielding to it."
+/>
 
 | Strategy              | Fetch blocks parser | Execution timing                         | Order preserved | Typical use                                                       |
 | --------------------- | ------------------- | ---------------------------------------- | --------------- | ----------------------------------------------------------------- |
@@ -570,26 +531,11 @@ This division of labour is Chromium-specific, but other engines have analogous s
 - **Raster work**: tiles (typically a few hundred pixels square) are rasterized by replaying display lists via Skia. In most configurations today this is **GPU rasterization** executed in the **GPU process** (“out-of-process raster”), with raster worker threads in the renderer used for software raster or image decoding.
 - **Viz (GPU process)**: the display compositor. It aggregates compositor frames from all renderer processes (the page, cross-origin iframes) and the browser UI, then issues the final draw calls to the GPU and presents the frame.
 
-```mermaid title="How a frame moves through the threads in Chromium"
-sequenceDiagram
-    accTitle: How a frame moves through the threads in Chromium
-    accDescr: The main thread runs style, layout, pre-paint, paint and layerize, then commits layers, property trees and display lists to the compositor thread and is free for JavaScript again. The compositor schedules tiles for raster, receives GPU textures, builds a compositor frame and submits it to Viz, which draws and presents it. Scrolling and compositor animations repeat only the compositor, Viz and GPU steps.
-    participant M as Main thread
-    participant C as Compositor thread
-    participant R as Raster (GPU process / workers)
-    participant V as Viz display compositor
-    participant G as GPU / screen
-
-    M->>M: Style → Layout → Pre-paint → Paint → Layerize
-    M->>C: Commit (layers, property trees, display lists)
-    Note over M: Main thread free for JS again
-    C->>R: Schedule tiles for raster
-    R-->>C: Tiles ready (GPU textures)
-    C->>C: Activate tree, build compositor frame (quads)
-    C->>V: Submit compositor frame
-    V->>G: Aggregate surfaces, draw, swap
-    Note over C,V: Scroll / compositor animation:<br/>only C → V → G repeats
-```
+<Excalidraw
+  name="inside-the-browser-rendering-pipeline-from-html-to-pixels/how-a-frame-moves-through-the-threads-in-chromium"
+  title="How a frame moves through the threads in Chromium"
+  description="The main thread runs style, layout, pre-paint, paint and layerize, then commits layers, property trees and display lists to the compositor thread and is free for JavaScript again. The compositor schedules tiles for raster, receives GPU textures, builds a compositor frame and submits it to Viz, which draws and presents it. Scrolling and compositor animations repeat only the compositor, Viz and GPU steps."
+/>
 
 ### Rasterization versus compositing
 
@@ -683,42 +629,11 @@ Layers are not free. Each composited layer costs GPU memory roughly equal to wid
 
 Putting every stage together, here is the full pipeline, with the points at which JavaScript can inject changes:
 
-```mermaid title="The complete rendering pipeline"
-flowchart TD
-    accTitle: The complete rendering pipeline
-    accDescr: HTML bytes go through the tokenizer and tree builder to the DOM, and CSS bytes go through the CSS parser to the CSSOM. Both feed style calculation, followed by the layout tree, layout, pre-paint, paint and layerize on the main thread. A commit hands off to the compositor thread, then rasterization, compositing, the display compositor and the display. JavaScript can change the DOM, style, layout, paint or composited transforms, and reading geometry forces layout back into JavaScript. A parser-blocking script pauses the tree builder, and the CSSOM can block that script.
-    HB["HTML bytes"] --> TOK["Tokenizer"] --> TB["Tree builder"] --> DOM["DOM"]
-    CB["CSS bytes"] --> CP["CSS parser"] --> CSSOM["CSSOM / rule sets"]
-
-    DOM --> STY["Style calculation<br/>(computed styles)"]
-    CSSOM --> STY
-    STY --> RT["Render tree<br/>(layout tree: LayoutObjects / frames)"]
-    RT --> LAY["Layout<br/>(fragment geometry)"]
-    LAY --> PP["Pre-paint<br/>(property trees, invalidation)"]
-    PP --> PAINT["Paint<br/>(display lists / paint chunks)"]
-    PAINT --> LZ["Layerize"]
-    LZ -->|commit| CT["Compositor thread<br/>(layer tree, tiles)"]
-    CT --> RAS["Rasterization<br/>(tiles → GPU textures)"]
-    RAS --> COMP["Compositing<br/>(compositor frame)"]
-    COMP --> VIZ["Display compositor<br/>(Viz / OS)"]
-    VIZ --> SCREEN["Display"]
-
-    JS(["JavaScript (main thread)"])
-    JS -.->|"appendChild, textContent"| DOM
-    JS -.->|"classList, style, insertRule"| STY
-    JS -.->|"width, font-size"| LAY
-    JS -.->|"color, background, shadow"| PAINT
-    JS -.->|"transform / opacity on a<br/>composited layer"| CT
-    LAY -.->|"forced sync layout<br/>(offsetWidth etc.)"| JS
-
-    PARSER_BLOCK["Parser-blocking script"] -.->|"pauses"| TB
-    CSSOM -.->|"script-blocking style"| PARSER_BLOCK
-
-    classDef main fill:#fff4e5,stroke:#e8a33d;
-    classDef comp fill:#e8f1ff,stroke:#4a7fd6;
-    class TOK,TB,DOM,CP,CSSOM,STY,RT,LAY,PP,PAINT,LZ main;
-    class CT,RAS,COMP,VIZ comp;
-```
+<Excalidraw
+  name="inside-the-browser-rendering-pipeline-from-html-to-pixels/the-complete-rendering-pipeline"
+  title="The complete rendering pipeline"
+  description="HTML bytes go through the tokenizer and tree builder to the DOM, and CSS bytes go through the CSS parser to the CSSOM. Both feed style calculation, followed by the layout tree, layout, pre-paint, paint and layerize on the main thread. A commit hands off to the compositor thread, then rasterization, compositing, the display compositor and the display. JavaScript can change the DOM, style, layout, paint or composited transforms, and reading geometry forces layout back into JavaScript. A parser-blocking script pauses the tree builder, and the CSSOM can block that script."
+/>
 
 Orange nodes run on the main thread in Chromium; blue nodes run off the main thread. Each stage’s output is the next stage’s input, and each stage caches its output. Every change JavaScript makes enters the pipeline at some point and invalidates everything _downstream_ of that point, but nothing upstream. The earlier the entry point, the more work is redone.
 
@@ -743,20 +658,11 @@ The data structures, stage by stage, in summary:
 
 Engines do not re-run the pipeline from the top on every change. Each change sets a dirty bit at the earliest stage it affects; at the next rendering opportunity, the engine runs only the stages with dirty work, only over dirty regions, reusing cached results elsewhere.
 
-```mermaid title="Which stages a change triggers"
-flowchart TD
-    accTitle: Which stages a change triggers
-    accDescr: If a change alters which boxes exist, style, the layout tree, layout, paint and composite all run. Otherwise, if it alters geometry, style, layout, paint and composite run. If it changes something other than transform or opacity, style, paint, raster and composite run. If it changes only transform or opacity on an element already on its own composited layer, a property tree update and composite are enough. If the element is not composited, it falls back to style, paint, raster and composite.
-    CH["Property or DOM change"] --> Q1{"Changes which<br/>boxes exist?"}
-    Q1 -->|"yes: display, DOM insert/remove"| A["Style + layout tree rebuild<br/>+ layout + paint + composite"]
-    Q1 -->|no| Q2{"Changes geometry?"}
-    Q2 -->|"yes: width, font-size, text"| B["Style + layout + paint + composite"]
-    Q2 -->|no| Q3{"Only transform<br/>or opacity?"}
-    Q3 -->|"no: color, background, visibility"| C["Style + paint + raster + composite"]
-    Q3 -->|yes| Q4{"Element already on its<br/>own composited layer?"}
-    Q4 -->|yes| D["Property tree update + composite<br/>(style may still run)"]
-    Q4 -->|no| C
-```
+<Excalidraw
+  name="inside-the-browser-rendering-pipeline-from-html-to-pixels/which-stages-a-change-triggers"
+  title="Which stages a change triggers"
+  description="If a change alters which boxes exist, style, the layout tree, layout, paint and composite all run. Otherwise, if it alters geometry, style, layout, paint and composite run. If it changes something other than transform or opacity, style, paint, raster and composite run. If it changes only transform or opacity on an element already on its own composited layer, a property tree update and composite are enough. If the element is not composited, it falls back to style, paint, raster and composite."
+/>
 
 ### Change by change
 

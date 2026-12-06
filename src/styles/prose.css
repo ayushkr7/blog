@@ -257,6 +257,44 @@
   min-height: 220px;
 }
 
+/* Excalidraw diagram figure produced by src/components/Excalidraw.astro */
+.prose .excalidraw-figure {
+  margin: 0 0 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  overflow: hidden;
+}
+
+.prose .excalidraw-figure .code-header {
+  min-height: 44px;
+  padding-right: 16px;
+}
+
+.prose .excalidraw-scroll {
+  padding: 20px;
+  overflow-x: auto;
+}
+
+.prose .excalidraw-scroll:focus-visible {
+  outline-offset: -2px;
+}
+
+.prose .excalidraw-canvas {
+  margin-inline: auto;
+}
+
+.prose .excalidraw-canvas svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Excalidraw's own dark mode: invert the light drawing, then rotate hues back so colours keep their meaning. */
+[data-theme='dark'] .prose .excalidraw-canvas svg {
+  filter: invert(93%) hue-rotate(180deg);
+}
+
 @media (min-width: 768px) {
   .prose {
     font-size: 17px;

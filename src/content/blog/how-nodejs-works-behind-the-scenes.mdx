@@ -6,6 +6,7 @@ tags: [javascript, internals, event-loop]
 ---
 
 import Note from '../../components/Note.astro';
+import Excalidraw from '../../components/Excalidraw.astro';
 
 People say Node.js is single-threaded. Here’s a small program that asks the operating system how many threads a Node process has.
 
@@ -41,17 +42,11 @@ Everything here ran on Node 24.22 (V8 13.6, libuv 1.52) on a Windows 11 laptop w
 
 JavaScript has no way to open a file or a socket. The language doesn’t define those things, and V8 doesn’t provide them. Node is the program that fills the gap, and it’s built in layers:
 
-```mermaid title="The layers of Node.js"
-flowchart TD
-  accTitle: The layers of Node.js
-  accDescr: Your JavaScript calls Node's JavaScript library, modules such as fs, http and events. That library calls C++ bindings. The bindings use V8 to run JavaScript, libuv for the event loop, thread pool and asynchronous I/O, and other libraries such as llhttp, OpenSSL and zlib. libuv talks to the operating system.
-  app["Your JavaScript"] --> lib["Node's JavaScript library: fs, http, events, stream"]
-  lib --> bindings["C++ bindings"]
-  bindings --> v8["V8: runs JavaScript"]
-  bindings --> uv["libuv: event loop, thread pool, async I/O"]
-  bindings --> others["llhttp, OpenSSL, zlib, c-ares"]
-  uv --> os["Operating system"]
-```
+<Excalidraw
+  name="how-nodejs-works-behind-the-scenes/the-layers-of-node-js"
+  title="The layers of Node.js"
+  description="Your JavaScript calls Node's JavaScript library, modules such as fs, http and events. That library calls C++ bindings. The bindings use V8 to run JavaScript, libuv for the event loop, thread pool and asynchronous I/O, and other libraries such as llhttp, OpenSSL and zlib. libuv talks to the operating system."
+/>
 
 `process.versions` lists the parts in your copy:
 
@@ -107,24 +102,11 @@ function readFile(path, options, callback) {
 
 `binding` is the C++ layer, which appears to this file as a plain object. `FSReqCallback` is a C++ class. JavaScript creates one, hangs a callback on its `oncomplete` property and passes it to `binding.open`, which returns straight away. Over in `node_file.cc`, that call becomes libuv’s `uv_fs_open`.
 
-```mermaid title="The first step of fs.readFile"
-sequenceDiagram
-  accTitle: The first step of fs.readFile
-  accDescr: JavaScript calls binding.open with a request object. The C++ binding calls uv_fs_open, libuv queues the work, and the call returns to JavaScript immediately. A thread pool thread performs the blocking open call, then wakes the event loop. libuv calls the C++ callback, which calls req.oncomplete in JavaScript.
-  participant J as JavaScript
-  participant C as C++ binding
-  participant U as libuv
-  participant T as Pool thread
-  J->>C: binding.open()
-  C->>U: uv_fs_open
-  U->>T: Queue the work
-  C-->>J: Returns at once
-  Note over J: Keeps running
-  T->>T: open() blocks
-  T-->>U: Wake the loop
-  U->>C: Callback
-  C->>J: req.oncomplete()
-```
+<Excalidraw
+  name="how-nodejs-works-behind-the-scenes/the-first-step-of-fs-readfile"
+  title="The first step of fs.readFile"
+  description="JavaScript calls binding.open with a request object. The C++ binding calls uv_fs_open, libuv queues the work, and the call returns to JavaScript immediately. A thread pool thread performs the blocking open call, then wakes the event loop. libuv calls the C++ callback, which calls req.oncomplete in JavaScript."
+/>
 
 And that’s only the first step. `readFileAfterOpen` queues an `fstat` to learn the file’s size, the read comes after that, and then a close. Each one is another trip through this diagram, which will matter when we fill up the thread pool.
 
@@ -209,21 +191,11 @@ For network I/O, operating systems offer real asynchronous APIs: epoll on Linux,
 | `crypto.pbkdf2`, `scrypt`, `randomBytes`, `randomFill`, `generateKeyPair` | Timers                                             |
 | Async `zlib`                                                              | Anything synchronous, which blocks the main thread |
 
-```mermaid title="How work reaches the thread pool"
-flowchart TD
-  accTitle: How work reaches the thread pool
-  accDescr: The main thread adds work to a queue. Four pool threads take work from the queue. When a thread finishes, it wakes the event loop, which runs the callback on the main thread.
-  main["Main thread"] -- "queue work" --> queue["Work queue"]
-  queue --> t1["Thread 1"]
-  queue --> t2["Thread 2"]
-  queue --> t3["Thread 3"]
-  queue --> t4["Thread 4"]
-  t1 --> wake["Wake the event loop"]
-  t2 --> wake
-  t3 --> wake
-  t4 --> wake
-  wake -- "run the callback" --> main
-```
+<Excalidraw
+  name="how-nodejs-works-behind-the-scenes/how-work-reaches-the-thread-pool"
+  title="How work reaches the thread pool"
+  description="The main thread adds work to a queue. Four pool threads take work from the queue. When a thread finishes, it wakes the event loop, which runs the callback on the main thread."
+/>
 
 You can see the pool’s size by giving it more work than it has threads:
 
@@ -421,21 +393,11 @@ int uv_run(uv_loop_t* loop, uv_run_mode mode) {
 
 The Windows version in `src/win/core.c` has the same shape with different function names. Node’s main thread calls this once your top-level code has finished.
 
-```mermaid title="The event loop, as libuv runs it"
-flowchart TD
-  accTitle: The event loop, as libuv runs it
-  accDescr: After the main script finishes, timers run once. Then, if the loop is alive, it goes through pending callbacks, idle and prepare, poll, check, close callbacks and timers, and checks again whether it is alive. When it is not alive, the process emits beforeExit and exits.
-  start([Main script finishes]) --> first["Timers, once"]
-  first --> alive{Loop alive?}
-  alive -- "no" --> finished(["beforeExit, then exit"])
-  alive -- "yes" --> pending["Pending callbacks"]
-  pending --> idle["Idle, prepare"]
-  idle --> poll["Poll: wait for I/O, run its callbacks"]
-  poll --> check["Check: setImmediate"]
-  check --> closing["Close callbacks"]
-  closing --> timers["Timers"]
-  timers --> alive
-```
+<Excalidraw
+  name="how-nodejs-works-behind-the-scenes/the-event-loop-as-libuv-runs-it"
+  title="The event loop, as libuv runs it"
+  description="After the main script finishes, timers run once. Then, if the loop is alive, it goes through pending callbacks, idle and prepare, poll, check, close callbacks and timers, and checks again whether it is alive. When it is not alive, the process emits beforeExit and exits."
+/>
 
 | Phase         | What runs                                                |
 | ------------- | -------------------------------------------------------- |
@@ -811,14 +773,11 @@ Scheduling more work in `beforeExit` starts the loop again. In `exit` it’s too
 
 Nearly everything in Node that happens over time is exposed as an event. An **emitter** announces that something happened, and **listeners** react to it. The emitter doesn’t know who’s listening or what they’ll do.
 
-```mermaid title="One emitter, independent listeners"
-flowchart LR
-  accTitle: One emitter, independent listeners
-  accDescr: An emitter calls emit with the event name placed and an order. Three separate listeners receive it. One sends an email, one reserves stock and one records analytics.
-  emitter["emit('placed', order)"] --> email["Listener: send email"]
-  emitter --> stock["Listener: reserve stock"]
-  emitter --> analytics["Listener: record analytics"]
-```
+<Excalidraw
+  name="how-nodejs-works-behind-the-scenes/one-emitter-independent-listeners"
+  title="One emitter, independent listeners"
+  description="An emitter calls emit with the event name placed and an order. Three separate listeners receive it. One sends an email, one reserves stock and one records analytics."
+/>
 
 Node’s core objects are built on this, as their prototype chains show:
 
@@ -1351,15 +1310,11 @@ fs.createReadStream: 65536
 
 A readable stream starts out doing nothing, and it has three states:
 
-```mermaid title="The states of a readable stream"
-flowchart TD
-  accTitle: The states of a readable stream
-  accDescr: A readable stream starts with readableFlowing set to null. Attaching a data listener, calling pipe or calling resume moves it to true, where chunks are pushed to you. Attaching a readable listener or calling pause moves it to false, where you call read yourself. pause and resume switch between the true and false states.
-  initial["null: nothing happening yet"] -- "data listener, pipe(), resume()" --> flowing["true: chunks are pushed to you"]
-  initial -- "readable listener, pause()" --> paused["false: you call read()"]
-  flowing -- "pause()" --> paused
-  paused -- "resume()" --> flowing
-```
+<Excalidraw
+  name="how-nodejs-works-behind-the-scenes/the-states-of-a-readable-stream"
+  title="The states of a readable stream"
+  description="A readable stream starts with readableFlowing set to null. Attaching a data listener, calling pipe or calling resume moves it to true, where chunks are pushed to you. Attaching a readable listener or calling pause moves it to false, where you call read yourself. pause and resume switch between the true and false states."
+/>
 
 ```js title="modes.js"
 const { Readable } = require('node:stream');
@@ -1400,21 +1355,11 @@ Note that third line. Normally a `data` listener starts the flow, but not after 
 
 Streams matter most when the two ends run at different speeds. If a file reads at 500 MB/s and the client downloads at 1 MB/s, the difference has to go somewhere. **Backpressure** is how the slow end tells the fast end to wait: `write()` returns `false` once the buffer reaches `highWaterMark`, and the stream emits `drain` when it’s safe to continue.
 
-```mermaid title="Backpressure in a pipe"
-sequenceDiagram
-  accTitle: Backpressure in a pipe
-  accDescr: The readable emits a chunk and pipe calls write on the writable. When write returns false because its buffer is full, pipe pauses the readable. When the consumer has caught up, the writable emits drain, and pipe resumes the readable.
-  participant R as Readable
-  participant P as pipe()
-  participant W as Writable
-  R->>P: data
-  P->>W: write(chunk)
-  W-->>P: false, buffer is full
-  P->>R: pause()
-  Note over W: Consumer catches up
-  W-->>P: drain
-  P->>R: resume()
-```
+<Excalidraw
+  name="how-nodejs-works-behind-the-scenes/backpressure-in-a-pipe"
+  title="Backpressure in a pipe"
+  description="The readable emits a chunk and pipe calls write on the writable. When write returns false because its buffer is full, pipe pauses the readable. When the consumer has caught up, the writable emits drain, and pipe resumes the readable."
+/>
 
 `write()` is only advice. Nothing stops you from ignoring it, and this program measures what happens if you do:
 
@@ -1748,19 +1693,11 @@ Node also implements the web platform’s streams. `fetch` returns one as `respo
 
 `require` looks like a built-in keyword. It’s an ordinary function that goes through these steps:
 
-```mermaid title="What require does"
-flowchart TD
-  accTitle: What require does
-  accDescr: A require call first resolves the request to an absolute filename. If that filename is in the cache, the cached exports are returned. Otherwise Node creates a Module object and adds it to the cache, reads the file and picks a loader based on its extension, compiles it as a function, calls that function, and returns module.exports.
-  request(["require('./thing')"]) --> resolve["Resolve to an absolute filename"]
-  resolve --> cached{In the cache?}
-  cached -- "yes" --> done(["Return module.exports"])
-  cached -- "no" --> create["Create a Module and cache it"]
-  create --> load["Read the file, pick a loader by extension"]
-  load --> wrap["Compile it as a function"]
-  wrap --> run["Call the function"]
-  run --> done
-```
+<Excalidraw
+  name="how-nodejs-works-behind-the-scenes/what-require-does"
+  title="What require does"
+  description="A require call first resolves the request to an absolute filename. If that filename is in the cache, the cached exports are returned. Otherwise Node creates a Module object and adds it to the cache, reads the file and picks a loader based on its extension, compiles it as a function, calls that function, and returns module.exports."
+/>
 
 ### Step 1: resolving
 
@@ -1973,20 +1910,11 @@ in a, b.ready is true
 (node:836) Warning: Accessing non-existent property 'missing' of module exports inside circular dependency
 ```
 
-```mermaid title="A circular require"
-sequenceDiagram
-  accTitle: A circular require
-  accDescr: circular-a sets ready to false and requires circular-b. circular-b requires circular-a, and because circular-a is already in the cache, it gets the unfinished exports, where ready is false. circular-b finishes and returns its exports to circular-a, which then sets ready to true.
-  participant A as circular-a.js
-  participant B as circular-b.js
-  A->>A: exports.ready = false
-  A->>+B: require circular-b
-  B->>A: require circular-a
-  A-->>B: Unfinished exports
-  Note over B: a.ready is false
-  B-->>-A: Finished exports
-  A->>A: exports.ready = true
-```
+<Excalidraw
+  name="how-nodejs-works-behind-the-scenes/a-circular-require"
+  title="A circular require"
+  description="circular-a sets ready to false and requires circular-b. circular-b requires circular-a, and because circular-a is already in the cache, it gets the unfinished exports, where ready is false. circular-b finishes and returns its exports to circular-a, which then sets ready to true."
+/>
 
 `b` got an incomplete object, and code using it at load time sees missing values. Node warns if you touch a property that isn’t there yet, thanks to a proxy prototype it sets up on exactly this code path. The usual fix is to move the shared code into a third module, or to only use the import inside functions that run later.
 
@@ -2090,13 +2018,11 @@ counter.js is running
 
 ES modules are the language’s own module system, and they load in a fundamentally different way. `require` runs code as it goes. An ES module graph is processed in three separate phases:
 
-```mermaid title="How ES modules load"
-flowchart TD
-  accTitle: How ES modules load
-  accDescr: ES modules load in three phases. Parsing finds every import and export in every file without running anything. Linking connects the imports to the exports. Evaluation then runs the modules, dependencies first.
-  parse["Parse: find every import and export"] --> link["Link: connect bindings between files"]
-  link --> evaluate["Evaluate: run the code, dependencies first"]
-```
+<Excalidraw
+  name="how-nodejs-works-behind-the-scenes/how-es-modules-load"
+  title="How ES modules load"
+  description="ES modules load in three phases. Parsing finds every import and export in every file without running anything. Linking connects the imports to the exports. Evaluation then runs the modules, dependencies first."
+/>
 
 Because imports are all found before anything runs, they’re effectively hoisted:
 
@@ -2246,29 +2172,11 @@ server.listen(3002, '127.0.0.1', () => log('listening'));
   687.0 ms  pipeline complete
 ```
 
-```mermaid title="One request through Node"
-sequenceDiagram
-  accTitle: One request through Node
-  accDescr: The operating system tells libuv a connection is ready, and JavaScript receives the connection event. When the request bytes arrive, llhttp parses them and JavaScript receives the request event. JavaScript asks the thread pool to open the file, then to read a chunk. Each chunk arrives as a data event and is written to the socket. When the write completes, a drain event triggers the next read, repeating until the file ends.
-  participant O as OS
-  participant L as libuv loop
-  participant J as JavaScript
-  participant T as Thread pool
-  O->>L: Connection ready
-  L->>J: connection event
-  O->>L: Request bytes
-  L->>J: request event
-  J->>T: Open the file
-  T-->>L: Done
-  L->>J: open event
-  J->>T: Read 64 KiB
-  T-->>L: Done
-  L->>J: data event
-  J->>O: Socket write
-  O-->>L: Written
-  L->>J: drain event
-  Note over J,T: Repeats until done
-```
+<Excalidraw
+  name="how-nodejs-works-behind-the-scenes/one-request-through-node"
+  title="One request through Node"
+  description="The operating system tells libuv a connection is ready, and JavaScript receives the connection event. When the request bytes arrive, llhttp parses them and JavaScript receives the request event. JavaScript asks the thread pool to open the file, then to read a chunk. Each chunk arrives as a data event and is written to the socket. When the write completes, a drain event triggers the next read, repeating until the file ends."
+/>
 
 Every part of this post is in that timeline:
 

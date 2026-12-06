@@ -6,6 +6,7 @@ tags: [react, javascript, rendering, internals, performance]
 ---
 
 import Note from '../../components/Note.astro';
+import Excalidraw from '../../components/Excalidraw.astro';
 
 When a component calls `setCount(count + 1)`, nothing on screen changes at that moment. The setter does not touch the DOM, does not re-run the component, and does not even update `count`. It appends an object to a queue and asks React to come back later. Everything interesting happens afterwards: React picks a priority for the update, walks a tree of **Fiber** nodes, re-runs some components, compares what they return with what they returned last time, records a minimal set of host operations, applies them in one synchronous burst, runs effects, and finally hands control back to the browser, which does style, layout, paint and compositing.
 
@@ -167,25 +168,13 @@ A fiber is created for each element React mounts: function and class components,
 | `alternate`                           | The corresponding fiber in the other tree (current ↔ work-in-progress)                                                                                                                                                               |
 | `ref`, `mode`                         | The ref to attach; mode bits such as `ConcurrentMode` and `StrictLegacyMode`                                                                                                                                                         |
 
-```mermaid title="Fiber pointers for the example tree"
-flowchart TD
-    accTitle: Fiber pointers for the example tree
-    accDescr: The FiberRoot's current pointer references the HostRoot fiber, whose stateNode points back at the FiberRoot. HostRoot's child is App; App's child is main. main's child is Greeting, and Greeting's sibling is p. Greeting's child is h1, whose child is the "Hello, " text fiber with sibling "Ada". Every child has a return pointer to its parent. Host fibers point at their DOM nodes through stateNode.
-    FR["FiberRoot<br/>containerInfo: div#root"] -->|current| HR["HostRoot fiber"]
-    HR -.->|stateNode| FR
-    HR -->|child| APP["App<br/>FunctionComponent"]
-    APP -->|child| MAIN["main<br/>HostComponent"]
-    MAIN -->|child| GR["Greeting<br/>FunctionComponent"]
-    GR -->|sibling| P["p<br/>HostComponent"]
-    GR -->|child| H1["h1<br/>HostComponent"]
-    H1 -->|child| T1["HostText 'Hello, '"]
-    T1 -->|sibling| T2["HostText 'Ada'"]
-    P -.->|return| MAIN
-    GR -.->|return| MAIN
-    T2 -.->|return| H1
-    MAIN -.->|stateNode| DM[("&lt;main&gt; DOM node")]
-    H1 -.->|stateNode| DH[("&lt;h1&gt; DOM node")]
-```
+<Excalidraw
+  name="react-rendering-under-the-hood-fiber-reconciliation-and-scheduling/fiber-pointers-for-the-example-tree"
+  title="Fiber pointers for the example tree"
+  description={
+    "The FiberRoot's current pointer references the HostRoot fiber, whose stateNode points back at the FiberRoot. HostRoot's child is App; App's child is main. main's child is Greeting, and Greeting's sibling is p. Greeting's child is h1, whose child is the \"Hello, \" text fiber with sibling \"Ada\". Every child has a return pointer to its parent. Host fibers point at their DOM nodes through stateNode."
+  }
+/>
 
 The child/sibling/return representation means a node has only one `child` pointer. Its other children are reached by following `sibling`. Every child points back to its parent through `return` (named for where work "returns" to after finishing a node, like a return address on a call stack).
 
@@ -609,31 +598,11 @@ Even in case 2, a state update inside the effect is a new update; the docs note 
 
 ### The commit lifecycle
 
-```mermaid title="The commit phase in order"
-sequenceDiagram
-    accTitle: The commit phase in order
-    accDescr: After the render phase finishes, React runs commitRoot. Before mutation it calls getSnapshotBeforeUpdate. During mutation it deletes subtrees, runs insertion effects and layout cleanups, detaches refs, and inserts, moves and updates DOM nodes. It then switches root.current to the finished tree. In the layout phase it attaches refs and runs useLayoutEffect and componentDidMount or componentDidUpdate. It then either flushes passive effects synchronously for discrete updates, or schedules them as a Scheduler task. Control returns to the browser, which runs style, layout, paint and composite. Later, the Scheduler task runs useEffect cleanups and then setups.
-    participant WL as Work loop
-    participant CR as commitRoot
-    participant DOM as DOM
-    participant S as Scheduler
-    participant B as Browser
-    WL->>CR: finished work-in-progress tree
-    CR->>CR: Before mutation: getSnapshotBeforeUpdate
-    CR->>DOM: Mutation: deletions, insertion effects, layout cleanups, detach refs
-    CR->>DOM: Mutation: insert / move / update nodes and text
-    CR->>CR: root.current = finishedWork
-    CR->>DOM: Layout: attach refs
-    CR->>CR: Layout: useLayoutEffect setups, componentDidMount/Update
-    alt SyncLane commit (discrete input)
-        CR->>CR: flushPassiveEffects now (before paint)
-    else other lanes
-        CR->>S: scheduleCallback(Normal, flushPassiveEffects)
-    end
-    CR-->>B: task ends, main thread released
-    B->>B: style, layout, paint, composite
-    S->>CR: run task: useEffect cleanups, then setups
-```
+<Excalidraw
+  name="react-rendering-under-the-hood-fiber-reconciliation-and-scheduling/the-commit-phase-in-order"
+  title="The commit phase in order"
+  description="After the render phase finishes, React runs commitRoot. Before mutation it calls getSnapshotBeforeUpdate. During mutation it deletes subtrees, runs insertion effects and layout cleanups, detaches refs, and inserts, moves and updates DOM nodes. It then switches root.current to the finished tree. In the layout phase it attaches refs and runs useLayoutEffect and componentDidMount or componentDidUpdate. It then either flushes passive effects synchronously for discrete updates, or schedules them as a Scheduler task. Control returns to the browser, which runs style, layout, paint and composite. Later, the Scheduler task runs useEffect cleanups and then setups."
+/>
 
 ### Why the commit is synchronous
 
@@ -646,32 +615,11 @@ React uses **double buffering**, the graphics technique of drawing the next fram
 - The **current tree** (`fiberRoot.current`) mirrors what is committed in the DOM. Event handlers, refs and effects you see belong to it.
 - The **work-in-progress tree** is built during render. Every WIP fiber is either a fresh fiber or the recycled `alternate` of its current counterpart.
 
-```mermaid title="Double buffering before and after a commit"
-flowchart LR
-    accTitle: Double buffering before and after a commit
-    accDescr: Before the commit, FiberRoot.current points at the current tree's HostRoot, App and Counter fibers, with Counter's memoizedState holding count 0. The work-in-progress tree holds alternate copies with count 1, linked to the current fibers through alternate pointers. After the commit, FiberRoot.current points at the formerly work-in-progress tree with count 1; the old current fibers become the alternates that the next render will recycle.
-    subgraph Before["Before commit"]
-        direction TB
-        R1["FiberRoot"] -->|current| A1["HostRoot"]
-        A1 --> B1["App"]
-        B1 --> C1["Counter<br/>count: 0"]
-        A1w["HostRoot′ (WIP)"] --> B1w["App′"]
-        B1w --> C1w["Counter′<br/>count: 1, flags: Update"]
-        A1 <-.->|alternate| A1w
-        C1 <-.->|alternate| C1w
-    end
-    subgraph After["After commit"]
-        direction TB
-        R2["FiberRoot"] -->|current| A2w["HostRoot′"]
-        A2w --> B2w["App′"]
-        B2w --> C2w["Counter′<br/>count: 1"]
-        A2["HostRoot (spare)"] --> B2["App"]
-        B2 --> C2["Counter<br/>count: 0"]
-        A2w <-.->|alternate| A2
-        C2w <-.->|alternate| C2
-    end
-    Before ==>|"root.current = finishedWork"| After
-```
+<Excalidraw
+  name="react-rendering-under-the-hood-fiber-reconciliation-and-scheduling/double-buffering-before-and-after-a-commit"
+  title="Double buffering before and after a commit"
+  description="Before the commit, FiberRoot.current points at the current tree's HostRoot, App and Counter fibers, with Counter's memoizedState holding count 0. The work-in-progress tree holds alternate copies with count 1, linked to the current fibers through alternate pointers. After the commit, FiberRoot.current points at the formerly work-in-progress tree with count 1; the old current fibers become the alternates that the next render will recycle."
+/>
 
 This design delivers several properties at once:
 
@@ -831,19 +779,11 @@ const hook = {
 
 What `memoizedState` holds depends on the hook: the current state for `useState`/`useReducer`, `{ current }` for `useRef`, `[value, deps]` for `useMemo`, `[fn, deps]` for `useCallback`, and an effect object for `useEffect`/`useLayoutEffect`. Effects are also linked into a circular list on `fiber.updateQueue.lastEffect`, so the commit phase can iterate them without walking hooks.
 
-```mermaid title="A function component's fiber and its hooks"
-flowchart LR
-    accTitle: A function component's fiber and its hooks
-    accDescr: The Counter fiber's memoizedState points to hook one, a useState hook storing 3 with a queue of pending updates. Hook one's next points to hook two, a useRef hook storing an object with current. Hook two's next is hook three, a useEffect hook whose memoizedState is an effect object with tag, create, deps and inst. Hook three's next is hook four, a useMemo hook storing a value and deps. The fiber's updateQueue.lastEffect points into a circular effect list containing the effect object from hook three.
-    F["Counter fiber"] -->|memoizedState| H1["Hook 1: useState<br/>memoizedState: 3<br/>queue.pending → circular updates"]
-    H1 -->|next| H2["Hook 2: useRef<br/>memoizedState: { current }"]
-    H2 -->|next| H3["Hook 3: useEffect<br/>memoizedState: effect"]
-    H3 -->|next| H4["Hook 4: useMemo<br/>memoizedState: [value, deps]"]
-    H4 -->|next| N["null"]
-    F -->|updateQueue.lastEffect| E["effect<br/>tag: Passive + HasEffect<br/>create, deps, inst.destroy"]
-    H3 -.-> E
-    E -->|next, circular| E
-```
+<Excalidraw
+  name="react-rendering-under-the-hood-fiber-reconciliation-and-scheduling/a-function-component-s-fiber-and-its-hooks"
+  title="A function component's fiber and its hooks"
+  description="The Counter fiber's memoizedState points to hook one, a useState hook storing 3 with a queue of pending updates. Hook one's next points to hook two, a useRef hook storing an object with current. Hook two's next is hook three, a useEffect hook whose memoizedState is an effect object with tag, create, deps and inst. Hook three's next is hook four, a useMemo hook storing a value and deps. The fiber's updateQueue.lastEffect points into a circular effect list containing the effect object from hook three."
+/>
 
 ### Dispatchers and call order
 
@@ -1242,38 +1182,11 @@ export default function LikeButton() {
 13. **The browser renders.** The task (and its microtasks) ends. The event loop reaches a rendering opportunity: style recalculation for the changed text and attribute, layout (already partially done by the forced read), paint of the button's damaged area, and compositing.
 14. **Updated pixels appear on screen.** The compositor submits the frame, and on the next display refresh the user sees "♥ 1".
 
-```mermaid title="One click, end to end"
-flowchart TD
-    accTitle: One click, end to end
-    accDescr: A user click becomes a native event that bubbles to React's root listener, which sets discrete priority and calls onClick. setLikes calls dispatchSetState, which requests SyncLane, creates an update, tries an eager bailout, enqueues it and calls scheduleUpdateOnFiber. ensureRootIsScheduled queues a microtask. The handler returns. In the microtask React picks lanes and runs renderRootSync. The work loop runs beginWork, which bails out on ancestors and calls LikeButton, whose hooks process the queue, and reconciles children; completeWork marks flags and bubbles subtreeFlags. The finished tree goes to commitRoot: before mutation, mutation updating the text node, root.current switch, layout attaching refs and running useLayoutEffect, then passive effects flushed synchronously because the lane is SyncLane. The task ends, the browser runs style, layout, paint and composite, and pixels show on screen.
-    A["User clicks"] --> B["Native click event bubbles<br/>to root container listener"]
-    B --> C["React DOM: discrete priority,<br/>calls onClick"]
-    C --> D["setLikes → dispatchSetState"]
-    D --> E["requestUpdateLane → SyncLane"]
-    E --> F{"Eager state equal?"}
-    F -->|yes| Z["No render scheduled"]
-    F -->|no| G["Enqueue update,<br/>fiber.lanes gets SyncLane"]
-    G --> H["scheduleUpdateOnFiber →<br/>ensureRootIsScheduled (microtask)"]
-    H --> I["Handler returns,<br/>event dispatch ends"]
-    I --> J["Microtask: getNextLanes →<br/>performWorkOnRoot → renderRootSync"]
-    subgraph Render["Render phase (interruptible for non-blocking lanes)"]
-        J --> K["prepareFreshStack:<br/>WIP tree from alternates"]
-        K --> L["beginWork: bail out on ancestors<br/>via childLanes"]
-        L --> M["renderWithHooks: call LikeButton,<br/>fold queue, compare deps"]
-        M --> N["reconcileChildren:<br/>same type → reuse fibers"]
-        N --> O["completeWork: mark Update,<br/>bubble subtreeFlags"]
-    end
-    subgraph Commit["Commit phase (synchronous)"]
-        O --> P["Before mutation"]
-        P --> Q["Mutation: set text node '1'"]
-        Q --> R["root.current = finishedWork"]
-        R --> S["Layout: attach refs,<br/>run useLayoutEffect"]
-        S --> T["SyncLane: flush passive effects<br/>(useEffect)"]
-    end
-    T --> U["Task + microtasks end"]
-    U --> V["Browser: style → layout →<br/>paint → composite"]
-    V --> W["Pixels on screen"]
-```
+<Excalidraw
+  name="react-rendering-under-the-hood-fiber-reconciliation-and-scheduling/one-click-end-to-end"
+  title="One click, end to end"
+  description="A user click becomes a native event that bubbles to React's root listener, which sets discrete priority and calls onClick. setLikes calls dispatchSetState, which requests SyncLane, creates an update, tries an eager bailout, enqueues it and calls scheduleUpdateOnFiber. ensureRootIsScheduled queues a microtask. The handler returns. In the microtask React picks lanes and runs renderRootSync. The work loop runs beginWork, which bails out on ancestors and calls LikeButton, whose hooks process the queue, and reconciles children; completeWork marks flags and bubbles subtreeFlags. The finished tree goes to commitRoot: before mutation, mutation updating the text node, root.current switch, layout attaching refs and running useLayoutEffect, then passive effects flushed synchronously because the lane is SyncLane. The task ends, the browser runs style, layout, paint and composite, and pixels show on screen."
+/>
 
 ## 16. Conclusion
 

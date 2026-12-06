@@ -1,0 +1,49 @@
+---
+/**
+ * An Excalidraw diagram, rendered to a static SVG at build time.
+ *
+ *   import Excalidraw from '../../components/Excalidraw.astro';
+ *   <Excalidraw name="how-javascript-works-behind-the-scenes/what-a-runtime-is-made-of" title="…" description="…" />
+ *
+ * `name` is a file in src/diagrams/ (without the .excalidraw extension), which must follow the house
+ * style in src/lib/excalidraw-style.ts.
+ */
+import { renderExcalidraw } from '../lib/excalidraw';
+
+interface Props {
+  name: string;
+  title: string;
+  /** Text alternative read by screen readers, the equivalent of Mermaid's accDescr. */
+  description?: string;
+}
+
+const { name, title, description } = Astro.props;
+const svg = await renderExcalidraw(name);
+const descId = description ? `excalidraw-desc-${name.replace(/[^a-z0-9]+/gi, '-')}` : undefined;
+// Never enlarge past natural size; shrink to fit, but not past legibility (narrower screens scroll instead).
+const naturalWidth = Number(/viewBox="[\d.-]+ [\d.-]+ ([\d.]+)/.exec(svg)?.[1] ?? 0);
+const minWidth = naturalWidth ? `${Math.round(naturalWidth * 0.75)}px` : undefined;
+const maxWidth = naturalWidth ? `${Math.ceil(naturalWidth)}px` : undefined;
+---
+
+<figure class="excalidraw-figure" data-pagefind-ignore>
+  <div class="code-header"><figcaption class="code-title">{title}</figcaption></div>
+  <div class="excalidraw-scroll" tabindex="0" aria-label={`${title} (scrollable)`} role="group">
+    <div
+      class="excalidraw-canvas"
+      role="img"
+      aria-label={title}
+      aria-describedby={descId}
+      style={{ minWidth, maxWidth }}
+    >
+      <Fragment set:html={svg} />
+    </div>
+  </div>
+  {
+    description && (
+      <p id={descId} class="visually-hidden">
+        {description}
+      </p>
+    )
+  }
+</figure>

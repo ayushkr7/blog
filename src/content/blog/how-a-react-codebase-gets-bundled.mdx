@@ -6,6 +6,7 @@ tags: [react, javascript, performance]
 ---
 
 import Note from '../../components/Note.astro';
+import Excalidraw from '../../components/Excalidraw.astro';
 
 Browsers can’t run a React project as it sits on your disk. They don’t understand JSX or TypeScript, they have no idea where a package called `react` lives, and `import './index.css'` fails outright. Something has to turn your `src` folder into the HTML, CSS and JavaScript a browser does understand.
 
@@ -149,21 +150,11 @@ A bundler fixes all of these at once. It reads your whole app, keeps what’s us
 
 Here’s the route your code takes through a production build. Each box gets its own section below.
 
-```mermaid title="From source files to the dist folder"
-flowchart TD
-  accTitle: From source files to the dist folder
-  accDescr: The build starts at the entry point. Each import is resolved to a file, loaded and transformed into plain JavaScript or CSS, and its own imports are found, which loops back to resolving. Once the module graph is complete, unused code is removed, the graph is split into chunks, modules are merged into each chunk, and the result is minified, hashed and written to the dist folder.
-  entry([Entry point]) --> resolve[Resolve each import to a file]
-  resolve --> transform[Transform it to plain JavaScript or CSS]
-  transform --> imports{Any new imports?}
-  imports -- yes --> resolve
-  imports -- no, the graph is complete --> shake[Remove unused code]
-  shake --> split[Split into chunks]
-  split --> merge[Merge the modules in each chunk]
-  merge --> minify[Minify]
-  minify --> hash[Hash the file names]
-  hash --> dist([dist folder])
-```
+<Excalidraw
+  name="how-a-react-codebase-gets-bundled/from-source-files-to-the-dist-folder"
+  title="From source files to the dist folder"
+  description="The build starts at the entry point. Each import is resolved to a file, loaded and transformed into plain JavaScript or CSS, and its own imports are found, which loops back to resolving. Once the module graph is complete, unused code is removed, the graph is split into chunks, modules are merged into each chunk, and the result is minified, hashed and written to the dist folder."
+/>
 
 The loop at the top matters most. A bundler doesn’t scan your project for files. It starts at one file and follows imports, so a file nothing imports doesn’t exist as far as the build is concerned.
 
@@ -471,25 +462,11 @@ They all do broadly the same job, so the differences are speed and ecosystem. Ba
 
 After each transform, the bundler parses the result, collects its imports and goes back to step 2. When nothing new turns up, it has a complete map of the app. Ours has 20 modules, and here’s the part that matters:
 
-```mermaid title="The module graph for our app"
-flowchart LR
-  accTitle: The module graph for our app
-  accDescr: main.tsx imports react-dom/client, App.tsx, index.css and react/jsx-runtime. App.tsx imports react, price.ts, logo.svg and react/jsx-runtime, and loads Report.tsx through a dynamic import. Report.tsx imports react/jsx-runtime. react-dom/client imports scheduler, react and react-dom.
-  html([index.html]) --> mainFile[main.tsx]
-  mainFile --> client[react-dom/client]
-  mainFile --> app[App.tsx]
-  mainFile --> css[index.css]
-  mainFile --> runtime[react/jsx-runtime]
-  app --> reactPkg[react]
-  app --> price[price.ts]
-  app --> logo[logo.svg]
-  app --> runtime
-  app -. dynamic import .-> report[Report.tsx]
-  report --> runtime
-  client --> scheduler[scheduler]
-  client --> reactPkg
-  client --> dom[react-dom]
-```
+<Excalidraw
+  name="how-a-react-codebase-gets-bundled/the-module-graph-for-our-app"
+  title="The module graph for our app"
+  description="main.tsx imports react-dom/client, App.tsx, index.css and react/jsx-runtime. App.tsx imports react, price.ts, logo.svg and react/jsx-runtime, and loads Report.tsx through a dynamic import. Report.tsx imports react/jsx-runtime. react-dom/client imports scheduler, react and react-dom."
+/>
 
 The remaining modules are the small files that pick between development and production builds, plus a few helpers the bundler adds itself.
 
@@ -864,21 +841,11 @@ So on first start Vite runs Rolldown over your dependencies and writes the resul
 
 Hot module replacement swaps a changed module into a running page. Fast Refresh is React’s version of it, and it keeps your component state across the swap.
 
-```mermaid title="What happens when you save App.tsx"
-sequenceDiagram
-  accTitle: What happens when you save App.tsx
-  accDescr: The editor saves the file. Vite invalidates that module and tells the browser over a WebSocket. The browser requests a fresh copy with a timestamp in the URL, and Vite sends the newly transformed module. React Refresh then swaps the component in place, and its state survives.
-  participant E as Editor
-  participant V as Vite dev server
-  participant B as Browser
-  E->>V: App.tsx saved
-  V->>V: Invalidate the module
-  V-->>B: WebSocket message
-  B->>V: Request App.tsx with a timestamp
-  V-->>B: Freshly transformed module
-  B->>B: React Refresh swaps the component
-  Note over B: useState values survive
-```
+<Excalidraw
+  name="how-a-react-codebase-gets-bundled/what-happens-when-you-save-app-tsx"
+  title="What happens when you save App.tsx"
+  description="The editor saves the file. Vite invalidates that module and tells the browser over a WebSocket. The browser requests a fresh copy with a timestamp in the URL, and Vite sends the newly transformed module. React Refresh then swaps the component in place, and its state survives."
+/>
 
 The `$RefreshReg$` and `$RefreshSig$` calls in that dev output are what make it work. They give React a stable identity for each component and a signature for its hooks. If you edit a component’s JSX, its state stays. If you add a hook, the signature changes and the component remounts.
 
@@ -1069,18 +1036,11 @@ Server rendering means building your app twice: a bundle for the browser, and a 
 
 Server Components go further, because a single app now has two module graphs that refer to each other:
 
-```mermaid title="One codebase, two module graphs"
-flowchart LR
-  accTitle: One codebase, two module graphs
-  accDescr: The server graph is resolved with the react-server condition and contains page.tsx and db.ts. page.tsx imports LikeButton.tsx, which is marked with use client. That boundary starts the client graph, which contains LikeButton.tsx and react-dom and is what reaches the browser.
-  subgraph serverGraph["Server graph, with the react-server condition"]
-    page["page.tsx"] --> db["db.ts"]
-  end
-  subgraph clientGraph["Client graph, sent to the browser"]
-    button["LikeButton.tsx"] --> dom["react-dom"]
-  end
-  page -- "'use client' boundary" --> button
-```
+<Excalidraw
+  name="how-a-react-codebase-gets-bundled/one-codebase-two-module-graphs"
+  title="One codebase, two module graphs"
+  description="The server graph is resolved with the react-server condition and contains page.tsx and db.ts. page.tsx imports LikeButton.tsx, which is marked with use client. That boundary starts the client graph, which contains LikeButton.tsx and react-dom and is what reaches the browser."
+/>
 
 This is where the `react-server` condition from earlier comes in. The bundler builds the server graph with that condition turned on, so `react` resolves to `react.react-server.js`, a version without client-only APIs like `useState`.
 

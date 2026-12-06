@@ -6,6 +6,7 @@ tags: [security, browsers]
 ---
 
 import Note from '../../components/Note.astro';
+import Excalidraw from '../../components/Excalidraw.astro';
 
 Most image formats are just data. A PNG or JPEG is a grid of pixels, and the browser decodes it and paints it on the screen. SVG works differently. An SVG file is an XML document that the browser parses into a DOM, and that document can contain JavaScript, links, styles and even HTML forms.
 
@@ -285,20 +286,11 @@ Browsers attach cookies to requests automatically. CSRF abuses that by getting a
 </script>
 ```
 
-```mermaid title="How a forged request works"
-sequenceDiagram
-  accTitle: How a forged request works
-  accDescr: A victim logs in to the app and gets a session cookie. Later they visit a page made by the attacker, which makes the browser send a transfer request to the app. The browser attaches the session cookie, so the app accepts it.
-  participant V as Victim browser
-  participant E as Attacker page
-  participant A as app.example.com
-  V->>A: Log in
-  A-->>V: Session cookie
-  V->>E: Visit the page
-  E-->>V: Page with a hidden form
-  V->>A: POST /api/transfer, cookie attached
-  A-->>V: Transfer done
-```
+<Excalidraw
+  name="how-to-render-an-svg-safely/how-a-forged-request-works"
+  title="How a forged request works"
+  description="A victim logs in to the app and gets a session cookie. Later they visit a page made by the attacker, which makes the browser send a transfer request to the app. The browser attaches the session cookie, so the app accepts it."
+/>
 
 The attacker never sees the response and doesn’t need to. `SameSite` is the browser’s main defence, because the cookie gets left off requests that come from another site. CSRF tokens are the classic server-side defence: a secret value the app puts in its own forms, which an attacker’s page can’t know.
 
@@ -403,17 +395,11 @@ The resource policy is easy to mix up with CORS. CORS grants other origins permi
 
 There are more ways than most people expect, but they fall into three groups based on what the browser lets the file do.
 
-```mermaid title="The three ways a browser can treat an SVG"
-flowchart LR
-  accTitle: The three ways a browser can treat an SVG
-  accDescr: Inline SVG becomes part of your page. An image tag or CSS background uses restricted image mode. An iframe, object, embed or direct visit makes it a full document in the origin of its URL.
-  file([An SVG file]) --> inline[Inline in your HTML]
-  file --> image[Image tag or CSS background]
-  file --> doc[iframe, object, embed or opened directly]
-  inline --> page[Part of your page, with full access to it]
-  image --> locked["Image mode: no scripts, no network, no clicks"]
-  doc --> own[Its own document, with the powers of its origin]
-```
+<Excalidraw
+  name="how-to-render-an-svg-safely/the-three-ways-a-browser-can-treat-an-svg"
+  title="The three ways a browser can treat an SVG"
+  description="Inline SVG becomes part of your page. An image tag or CSS background uses restricted image mode. An iframe, object, embed or direct visit makes it a full document in the origin of its URL."
+/>
 
 ### Inline in your HTML
 
@@ -525,15 +511,11 @@ Inline is the only option where your CSS can reach inside the graphic. It’s al
 
 A sanitiser parses the markup, walks through every element and attribute, removes whatever isn’t on an allow-list, and turns what’s left back into text. [DOMPurify](https://github.com/cure53/DOMPurify) is the standard tool for this.
 
-```mermaid title="What happens to an uploaded SVG"
-flowchart TD
-  accTitle: What happens to an uploaded SVG
-  accDescr: The raw file is parsed. Tags and attributes that are not on the allow-list are removed. Remote references are removed by a hook. The clean output is stored, and the original is thrown away.
-  raw([Raw upload]) --> parse[Parse into a DOM]
-  parse --> allow[Remove anything not on the allow-list]
-  allow --> hook[Remove remote references]
-  hook --> store([Store the clean result])
-```
+<Excalidraw
+  name="how-to-render-an-svg-safely/what-happens-to-an-uploaded-svg"
+  title="What happens to an uploaded SVG"
+  description="The raw file is parsed. Tags and attributes that are not on the allow-list are removed. Remote references are removed by a hook. The clean output is stored, and the original is thrown away."
+/>
 
 DOMPurify’s SVG profile strips scripts and event handlers, but on its own it isn’t enough for inlining. `<style>` blocks survive and restyle the page, and `<image href>` and `fill="url(https://…)"` can still make network requests. This version is built to keep an SVG’s references inside the file:
 
@@ -677,21 +659,11 @@ The SVG stays in image mode and `currentColor` still works. If the file is on an
 
 This is the big one. `<img>` restricts how that one tag loads the file, and it says nothing about the file’s URL. If someone chooses “Open image in new tab”, or clicks a link in a phishing email, the same file loads as a document and its script runs on your origin.
 
-```mermaid title="Stored XSS through a direct link"
-sequenceDiagram
-  accTitle: Stored XSS through a direct link to an uploaded SVG
-  accDescr: An attacker uploads a malicious SVG and sends a victim a direct link to it. The browser renders it as a document on the origin of the app, so its script runs with the session of the victim and sends data to the attacker.
-  actor A as Attacker
-  participant S as app.example.com
-  actor V as Victim
-  A->>S: Upload evil.svg
-  Note over S: Looks harmless in every img tag
-  A->>V: Send a link to /uploads/evil.svg
-  V->>S: Open the link, session cookie attached
-  S-->>V: evil.svg as image/svg+xml
-  Note over S,V: Opened as a document, so the script runs
-  V->>A: Stolen data
-```
+<Excalidraw
+  name="how-to-render-an-svg-safely/stored-xss-through-a-direct-link"
+  title="Stored XSS through a direct link"
+  description="An attacker uploads a malicious SVG and sends a victim a direct link to it. The browser renders it as a document on the origin of the app, so its script runs with the session of the victim and sends data to the attacker."
+/>
 
 The fix is a set of response headers on every uploaded file. With nginx:
 
@@ -715,16 +687,11 @@ The `always` keyword makes nginx send the header on error responses too. Also wa
 
 The same file now behaves differently depending on how it’s requested:
 
-```mermaid title="One file, two outcomes"
-flowchart TD
-  accTitle: One file, two outcomes
-  accDescr: A file served with the security headers displays as a normal picture when an image tag loads it. When it is opened as a page, the browser downloads it. If it were displayed anyway, the sandbox policy would stop its scripts and network access.
-  file([evil.svg with the headers]) --> how{How was it requested?}
-  how -- by an img tag --> picture[Shows as a normal picture]
-  how -- opened as a page --> attach{Content-Disposition is attachment?}
-  attach -- yes --> download[Browser downloads it]
-  attach -- no --> sandboxed[Displays with no scripts and no network]
-```
+<Excalidraw
+  name="how-to-render-an-svg-safely/one-file-two-outcomes"
+  title="One file, two outcomes"
+  description="A file served with the security headers displays as a normal picture when an image tag loads it. When it is opened as a page, the browser downloads it. If it were displayed anyway, the sandbox policy would stop its scripts and network access."
+/>
 
 Either the CSP or the `Content-Disposition` header would stop the script alone. Keeping both means one mistake doesn’t undo you. Then check what’s actually being sent:
 
@@ -906,18 +873,11 @@ If ImageMagick is anywhere in your pipeline, turn off its SVG handling:
 
 Here’s everything so far as one small Express server.
 
-```mermaid title="Uploading and showing a logo"
-sequenceDiagram
-  accTitle: Uploading and showing a logo
-  accDescr: The browser posts a file to the server. The server sanitises it, stores it under a random name and returns the URL. The browser then loads that URL in an image tag and the server responds with the security headers.
-  participant B as Browser
-  participant S as Server
-  B->>S: POST /api/logos with the file
-  S->>S: Clean the file, pick a random name
-  S-->>B: URL of the stored file
-  B->>S: Load the URL in an img tag
-  S-->>B: Clean SVG with security headers
-```
+<Excalidraw
+  name="how-to-render-an-svg-safely/uploading-and-showing-a-logo"
+  title="Uploading and showing a logo"
+  description="The browser posts a file to the server. The server sanitises it, stores it under a random name and returns the URL. The browser then loads that URL in an image tag and the server responds with the security headers."
+/>
 
 ```bash
 npm install express multer dompurify jsdom piscina
@@ -1075,16 +1035,11 @@ Since `sandbox` gives a file an opaque origin of its own even on your main host,
 
 Nearly everything in the attacks below has the same root cause: a different origin can still be the same site, and browsers extend a lot of trust within one. These attacks assume a script managed to run on the upload host, say because a header went missing.
 
-```mermaid title="What crosses between sibling subdomains"
-flowchart LR
-  accTitle: What crosses between sibling subdomains
-  accDescr: Script on usercontent.example.com cannot read the DOM, storage or API responses of app.example.com. It can still send requests carrying SameSite cookies and plant cookies for all of example.com.
-  uc["usercontent.example.com"]
-  app["app.example.com"]
-  uc -- "Blocked: DOM, storage, API responses" --x app
-  uc -- "Allowed: requests with SameSite cookies" --> app
-  uc -- "Allowed: planting cookies for example.com" --> app
-```
+<Excalidraw
+  name="how-to-render-an-svg-safely/what-crosses-between-sibling-subdomains"
+  title="What crosses between sibling subdomains"
+  description="Script on usercontent.example.com cannot read the DOM, storage or API responses of app.example.com. It can still send requests carrying SameSite cookies and plant cookies for all of example.com."
+/>
 
 ### Attack: forged requests get past SameSite
 
@@ -1200,20 +1155,11 @@ add_header Cross-Origin-Resource-Policy "cross-origin" always;
 
 The sandbox domain has no cookies, which is the point, so private files need another way to prove access. Signed URLs are the usual answer. Your app checks permissions and hands out a link that expires quickly.
 
-```mermaid title="Serving a private SVG from a sandbox domain"
-sequenceDiagram
-  accTitle: Serving a private SVG from a sandbox domain
-  accDescr: The browser asks the app for a file using its session cookie. The app checks permissions and returns a signed URL valid for five minutes. The browser requests the file from the sandbox domain, which verifies the signature and expiry and returns the SVG with sandbox headers.
-  participant B as Browser
-  participant A as app.example.com
-  participant S as example-usercontent.net
-  B->>A: Request file 42, session cookie attached
-  A->>A: Can this user see file 42?
-  A-->>B: Signed URL, valid for 5 minutes
-  B->>S: GET the signed URL, no cookies
-  S->>S: Verify signature and expiry
-  S-->>B: SVG with sandbox headers
-```
+<Excalidraw
+  name="how-to-render-an-svg-safely/serving-a-private-svg-from-a-sandbox-domain"
+  title="Serving a private SVG from a sandbox domain"
+  description="The browser asks the app for a file using its session cookie. The app checks permissions and returns a signed URL valid for five minutes. The browser requests the file from the sandbox domain, which verifies the signature and expiry and returns the SVG with sandbox headers."
+/>
 
 The signature is an HMAC, a hash of the file ID and expiry time made with a secret only your servers know. Change either value and the signature stops matching, and nobody can produce a valid one without the secret.
 
@@ -1341,18 +1287,11 @@ These layers stack, so you’re rarely picking just one. Here’s what each adds
 
 And here’s how to choose:
 
-```mermaid title="Choosing how to render an untrusted SVG"
-flowchart TD
-  accTitle: Choosing how to render an untrusted SVG
-  accDescr: If you do not need a vector, sanitise and convert to PNG. If the file must run its own scripts, use a sandboxed iframe on a separate domain. If your CSS must restyle it, sanitise and inline it with a strict CSP. Otherwise use an image tag with sandbox headers.
-  start([Untrusted SVG]) --> vector{Do you need a vector?}
-  vector -- no --> png[Sanitise and convert to PNG]
-  vector -- yes --> scripts{Must its own scripts run?}
-  scripts -- yes --> frame[Sandboxed iframe on a separate domain]
-  scripts -- no --> css{Must your CSS restyle it?}
-  css -- no --> img[Image tag with sandbox headers]
-  css -- yes --> inline[Sanitise and inline, with a strict CSP]
-```
+<Excalidraw
+  name="how-to-render-an-svg-safely/choosing-how-to-render-an-untrusted-svg"
+  title="Choosing how to render an untrusted SVG"
+  description="If you do not need a vector, sanitise and convert to PNG. If the file must run its own scripts, use a sandboxed iframe on a separate domain. If your CSS must restyle it, sanitise and inline it with a strict CSP. Otherwise use an image tag with sandbox headers."
+/>
 
 For most apps, this is the whole recipe:
 

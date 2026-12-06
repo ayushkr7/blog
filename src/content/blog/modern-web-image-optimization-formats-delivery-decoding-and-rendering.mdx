@@ -6,6 +6,7 @@ tags: [performance, browsers, networking, rendering, core-web-vitals]
 ---
 
 import Note from '../../components/Note.astro';
+import Excalidraw from '../../components/Excalidraw.astro';
 
 An image on a web page looks like one thing: a `<img>` tag with a URL. In practice it is the output of a long pipeline that crosses three very different systems. A **build or media pipeline** decides how pixels are compressed. A **delivery system** of origin storage, image CDNs and HTTP caches decides which bytes travel. The **browser** discovers the image, picks a candidate, schedules the request, decodes the bytes into pixels, lays the element out, and paints and composites it into a frame. Each system has its own failure modes, and the user sees only the sum.
 
@@ -40,32 +41,11 @@ Before looking at any single technique, it helps to see every stage an image pas
 12. **Painting and compositing.** The decoded bitmap is drawn into the element's box, scaled and possibly cropped, rasterized into tiles or textures and composited into a frame.
 13. **Visible pixels.** The frame is presented to the display.
 
-```mermaid title="The lifecycle of a web image"
-flowchart TB
-    accTitle: The lifecycle of a web image
-    accDescr: An original source image with its dimensions and colour data is resized and encoded into a chosen format, stored at the origin and served through an image CDN. In the browser, the image is discovered in HTML, CSS or JavaScript, a responsive candidate is selected, and the request is prioritized and downloaded or served from cache. The bytes are decoded into a bitmap, the element is laid out, then painted, rasterized and composited into a frame that reaches the screen.
-    subgraph Build["Build and media pipeline"]
-        A["Original source<br/>dimensions, colour, metadata"] --> B["Resize + colour convert"]
-        B --> C["Encode<br/>JPEG / PNG / WebP / AVIF"]
-    end
-    subgraph Delivery["Delivery"]
-        C --> D["Origin storage"]
-        D --> E["Image CDN<br/>transform + edge cache"]
-    end
-    subgraph Browser["Browser"]
-        F["Discovery<br/>HTML / preload scanner / CSS / JS"] --> G["Candidate selection<br/>srcset, sizes, picture"]
-        G --> H["Prioritize + fetch"]
-        H --> I{"Cached?"}
-        I -->|"yes"| J["Cached bytes"]
-        I -->|"no"| E
-        E --> J
-        J --> K["Decode to bitmap"]
-        K --> L["Layout"]
-        L --> M["Paint + raster"]
-        M --> N["Composite"]
-    end
-    N --> O["Visible pixels"]
-```
+<Excalidraw
+  name="modern-web-image-optimization-formats-delivery-decoding-and-rendering/the-lifecycle-of-a-web-image"
+  title="The lifecycle of a web image"
+  description="An original source image with its dimensions and colour data is resized and encoded into a chosen format, stored at the origin and served through an image CDN. In the browser, the image is discovered in HTML, CSS or JavaScript, a responsive candidate is selected, and the request is prioritized and downloaded or served from cache. The bytes are decoded into a bitmap, the element is laid out, then painted, rasterized and composited into a frame that reaches the screen."
+/>
 
 The important property of this diagram is that it is a **pipeline**. The time until the pixels appear is roughly the sum of the time spent in each stage that sits on the critical path, and the user's experience is bounded by the slowest stage. Optimizing one stage moves the bottleneck to the next one; it does not necessarily make the image appear sooner.
 
@@ -122,25 +102,11 @@ An uncompressed 1600 × 1200 RGB image is 1600 × 1200 × 3 = 5,760,000 bytes. C
 - **Quantization.** Each coefficient is divided by a step size and rounded to an integer. Larger steps produce more zeros and fewer distinct values, so the data compresses better, but the rounding error cannot be undone. **Quantization is where information is lost.** Quality settings in encoders ultimately control quantization step sizes, usually more aggressively for high frequencies and for chroma.
 - **Entropy coding.** The quantized values are coded losslessly using variable-length codes (Huffman coding) or arithmetic coding, which assign fewer bits to common values. Both lossy and lossless formats end with an entropy-coding stage.
 
-```mermaid title="Lossless and lossy compression workflows"
-flowchart LR
-    accTitle: Lossless and lossy compression workflows
-    accDescr: In lossless compression, pixels go through prediction or filtering, then dictionary coding such as LZ77, then entropy coding, and decoding reproduces the exact original pixels. In lossy compression, pixels are converted from RGB to a luma and chroma space, chroma is subsampled, blocks are transformed into frequency coefficients, the coefficients are quantized, which discards information permanently, and the result is entropy coded. Decoding reproduces an approximation.
-    subgraph Lossless["Lossless"]
-        L1["RGB(A) pixels"] --> L2["Prediction /<br/>filtering"]
-        L2 --> L3["Dictionary coding<br/>LZ77"]
-        L3 --> L4["Entropy coding<br/>Huffman / arithmetic"]
-        L4 --> L5["Decoded: identical pixels"]
-    end
-    subgraph Lossy["Lossy"]
-        Y1["RGB pixels"] --> Y2["RGB to Y′CbCr"]
-        Y2 --> Y3["Chroma subsampling<br/>4:2:0"]
-        Y3 --> Y4["Block transform<br/>DCT and others"]
-        Y4 --> Y5["Quantization<br/>information discarded"]
-        Y5 --> Y6["Entropy coding"]
-        Y6 --> Y7["Decoded: approximation"]
-    end
-```
+<Excalidraw
+  name="modern-web-image-optimization-formats-delivery-decoding-and-rendering/lossless-and-lossy-compression-workflows"
+  title="Lossless and lossy compression workflows"
+  description="In lossless compression, pixels go through prediction or filtering, then dictionary coding such as LZ77, then entropy coding, and decoding reproduces the exact original pixels. In lossy compression, pixels are converted from RGB to a luma and chroma space, chroma is subsampled, blocks are transformed into frequency coefficients, the coefficients are quantized, which discards information permanently, and the result is entropy coded. Decoding reproduces an approximation."
+/>
 
 Discarded information shows up as **compression artifacts**:
 
@@ -319,31 +285,11 @@ Encoding is where you decide how many pixels to ship and how many bits each pixe
 
 ### The encoding pipeline
 
-```mermaid title="Conceptual WebP and AVIF lossy encoding"
-flowchart TB
-    accTitle: Conceptual WebP and AVIF lossy encoding
-    accDescr: Both pipelines start from a resized sRGB source image converted to YUV. Lossy WebP always subsamples to 4:2:0, splits the image into 16 by 16 macroblocks, uses a few intra prediction modes and a 4 by 4 integer transform, quantizes per segment, entropy codes with a boolean arithmetic coder, and applies a loop filter. AVIF can keep 4:4:4 or subsample, splits into 64 or 128 pixel superblocks with recursive partitions, chooses from many intra predictors including chroma from luma, uses transforms from 4 by 4 to 64 by 64 of several types, quantizes, applies deblocking, CDEF and loop restoration filters, and uses multi-symbol arithmetic coding inside a HEIF container.
-    S["Resized source<br/>sRGB, 8-bit"] --> Y["RGB to YUV"]
-    Y --> W1
-    Y --> A1
-    subgraph WebP["Lossy WebP (VP8 intra)"]
-        W1["4:2:0 only"] --> W2["16×16 macroblocks"]
-        W2 --> W3["Few intra predictors"]
-        W3 --> W4["4×4 integer DCT + WHT"]
-        W4 --> W5["Quantize per segment"]
-        W5 --> W6["Boolean arithmetic coder"]
-        W6 --> W7["RIFF container"]
-    end
-    subgraph AVIF["AVIF (AV1 intra)"]
-        A1["4:4:4, 4:2:2 or 4:2:0<br/>8/10/12-bit"] --> A2["64/128 superblocks,<br/>recursive partitions"]
-        A2 --> A3["56 directional angles,<br/>CfL, palette, IntraBC"]
-        A3 --> A4["4×4 to 64×64,<br/>DCT/ADST/identity"]
-        A4 --> A5["Quantize"]
-        A5 --> A6["Deblock + CDEF +<br/>loop restoration"]
-        A6 --> A7["Multi-symbol<br/>arithmetic coder"]
-        A7 --> A8["HEIF container"]
-    end
-```
+<Excalidraw
+  name="modern-web-image-optimization-formats-delivery-decoding-and-rendering/conceptual-webp-and-avif-lossy-encoding"
+  title="Conceptual WebP and AVIF lossy encoding"
+  description="Both pipelines start from a resized sRGB source image converted to YUV. Lossy WebP always subsamples to 4:2:0, splits the image into 16 by 16 macroblocks, uses a few intra prediction modes and a 4 by 4 integer transform, quantizes per segment, entropy codes with a boolean arithmetic coder, and applies a loop filter. AVIF can keep 4:4:4 or subsample, splits into 64 or 128 pixel superblocks with recursive partitions, chooses from many intra predictors including chroma from luma, uses transforms from 4 by 4 to 64 by 64 of several types, quantizes, applies deblocking, CDEF and loop restoration filters, and uses multi-symbol arithmetic coding inside a HEIF container."
+/>
 
 A production encoder pipeline runs these steps for every image:
 
@@ -821,24 +767,11 @@ These two problems look similar and are routinely confused.
 - **Resolution switching**: the **same composition** at different pixel dimensions. The browser should be free to choose based on DPR, viewport and its own heuristics. Use `<img srcset sizes>`.
 - **Art direction**: a **different composition** (a tighter crop, a different aspect ratio, a different image) for different layouts. You need the browser to obey. Use `<picture>` with `<source media>`.
 
-```mermaid title="Resolution switching vs. art direction"
-flowchart LR
-    accTitle: Resolution switching vs. art direction
-    accDescr: In resolution switching, one composition exists at 480, 960 and 1920 pixel widths, and the browser picks any of them based on the slot width, DPR and heuristics using img srcset and sizes. In art direction, a wide crop for desktop, a square crop for tablets and a tall crop for phones are different compositions, and picture source media rules tell the browser which one it must use. Within the chosen crop, srcset picks a resolution.
-    subgraph RS["Resolution switching: img srcset + sizes"]
-        R0["One composition"] --> R1["480w"]
-        R0 --> R2["960w"]
-        R0 --> R3["1920w"]
-        R1 & R2 & R3 --> RB["Browser chooses freely:<br/>slot width × DPR, cache, heuristics"]
-    end
-    subgraph AD["Art direction: picture + source media"]
-        A1["Desktop: 21:9 wide crop"]
-        A2["Tablet: 1:1 crop"]
-        A3["Phone: 4:5 tight crop"]
-        A1 & A2 & A3 --> AB["Media query decides which<br/>composition MUST be used"]
-        AB --> AC["Within it, srcset<br/>picks the resolution"]
-    end
-```
+<Excalidraw
+  name="modern-web-image-optimization-formats-delivery-decoding-and-rendering/resolution-switching-vs-art-direction"
+  title="Resolution switching vs. art direction"
+  description="In resolution switching, one composition exists at 480, 960 and 1920 pixel widths, and the browser picks any of them based on the slot width, DPR and heuristics using img srcset and sizes. In art direction, a wide crop for desktop, a square crop for tablets and a tall crop for phones are different compositions, and picture source media rules tell the browser which one it must use. Within the chosen crop, srcset picks a resolution."
+/>
 
 An art-directed hero with a different crop per layout, each with its own resolution variants and aspect ratio:
 
@@ -920,29 +853,11 @@ The standard's processing model for an `<img>`, simplified from "update the imag
 4. **Choose a candidate.** The standard says the user agent "may" choose any candidate and explicitly lets it consider screen density, zoom level, network conditions or user preferences. Picking the candidate whose density best matches the DPR is the expected behaviour, but it is not mandated.
 5. Fetch the chosen URL (subject to lazy loading). When the image loads, the browser records the candidate's density. That is how it knows that a 1600-pixel file chosen at 2x should be laid out as 800 CSS pixels wide when CSS does not set a size: the **density-corrected intrinsic size** is the file's pixel size divided by its effective density. It is also what `naturalWidth` and `naturalHeight` return for such images, so they are not the file's pixel dimensions. The experiments below include a helper that measures the real ones.
 
-```mermaid title="How a browser evaluates image candidates"
-flowchart TB
-    accTitle: How a browser evaluates image candidates
-    accDescr: The browser checks whether the img is inside a picture. If so, it walks the source elements, skipping those with an unsupported type or a non-matching media query, and takes the first remaining source, or falls back to the img itself. It parses srcset into candidates and evaluates sizes against the viewport, defaulting to 100vw. Width descriptors are converted to densities. A user agent heuristic picks a candidate considering DPR, cached candidates, zoom, network and data saving. Lazy images wait until near the viewport. The chosen URL is fetched and its density determines the intrinsic size used in layout.
-    A["img discovered<br/>parser or preload scanner"] --> B{"Inside picture?"}
-    B -->|"yes"| C["Next source in order"]
-    C --> D{"type supported<br/>and media matches?"}
-    D -->|"no"| E{"More sources?"}
-    E -->|"yes"| C
-    E -->|"no"| F["Use img srcset/src"]
-    D -->|"yes"| G["Use this source's<br/>srcset + sizes"]
-    B -->|"no"| F
-    F --> H["Parse srcset candidates"]
-    G --> H
-    H --> I["Evaluate sizes<br/>first matching condition,<br/>default 100vw"]
-    I --> J["w candidates:<br/>density = width ÷ source size"]
-    J --> K["UA heuristic picks candidate<br/>DPR, cache, zoom, network,<br/>data saving"]
-    K --> L{"loading=lazy and<br/>far from viewport?"}
-    L -->|"yes"| M["Defer until near viewport"]
-    M --> N["Fetch chosen URL"]
-    L -->|"no"| N
-    N --> O["Intrinsic size =<br/>pixel size ÷ density"]
-```
+<Excalidraw
+  name="modern-web-image-optimization-formats-delivery-decoding-and-rendering/how-a-browser-evaluates-image-candidates"
+  title="How a browser evaluates image candidates"
+  description="The browser checks whether the img is inside a picture. If so, it walks the source elements, skipping those with an unsupported type or a non-matching media query, and takes the first remaining source, or falls back to the img itself. It parses srcset into candidates and evaluates sizes against the viewport, defaulting to 100vw. Width descriptors are converted to densities. A user agent heuristic picks a candidate considering DPR, cached candidates, zoom, network and data saving. Lazy images wait until near the viewport. The chosen URL is fetched and its density determines the intrinsic size used in layout."
+/>
 
 ### Browser-specific heuristics
 
@@ -1080,27 +995,11 @@ Priority matters most on **HTTP/2 and HTTP/3**, where many requests share one co
 
 The interaction with CSS and JavaScript is the second key factor. An image discovered by the preload scanner is requested early but may sit behind render-blocking CSS. An image that appears only when JavaScript runs (client-side rendering, or a carousel library that injects slides) is invisible to the preload scanner and is requested only after the script has downloaded, parsed and executed. On a mobile load, that alone can add seconds.
 
-```mermaid title="Image loading and network request lifecycle"
-sequenceDiagram
-    accTitle: Image loading and network request lifecycle
-    accDescr: The HTML response streams to the parser and preload scanner. The scanner finds the stylesheet, a script and the hero image and requests them. The stylesheet is highest priority. The image starts at low or medium priority unless fetchpriority high is set. After CSS arrives and layout runs, an in-viewport image is boosted to high priority. Image bytes arrive, are decoded, and the image is painted in a following frame. A lazy image below the fold is requested only when it approaches the viewport.
-    participant N as Network / CDN
-    participant P as Parser + preload scanner
-    participant R as Resource scheduler
-    participant L as Layout / paint
-    N->>P: HTML bytes stream in
-    P->>R: style.css (Highest, render-blocking)
-    P->>R: app.js (High)
-    P->>R: hero.avif (Low or Medium, High with fetchpriority)
-    R->>N: Requests sent in priority order
-    N-->>R: style.css
-    R->>L: First style and layout
-    L->>R: Hero is in viewport, boost to High
-    N-->>R: hero.avif bytes
-    R->>L: Decode, then paint in a following frame
-    Note over L,R: Later, for a lazy image below the fold
-    L->>R: Lazy image nears viewport, request it now
-```
+<Excalidraw
+  name="modern-web-image-optimization-formats-delivery-decoding-and-rendering/image-loading-and-network-request-lifecycle"
+  title="Image loading and network request lifecycle"
+  description="The HTML response streams to the parser and preload scanner. The scanner finds the stylesheet, a script and the hero image and requests them. The stylesheet is highest priority. The image starts at low or medium priority unless fetchpriority high is set. After CSS arrives and layout runs, an in-viewport image is boosted to high priority. Image bytes arrive, are decoded, and the image is painted in a following frame. A lazy image below the fold is requested only when it approaches the viewport."
+/>
 
 ### Native lazy loading
 
@@ -1320,30 +1219,11 @@ When the last byte of an image arrives, the browser holds a compressed bitstream
 
 Progressive and incremental decoding complicate this. Browsers decode **partial data** for formats that support it (progressive JPEG, interlaced PNG, and top-to-bottom for baseline JPEG and WebP), painting intermediate versions as bytes arrive. AVIF is typically shown only once complete.
 
-```mermaid title="Image decoding sequence"
-sequenceDiagram
-    accTitle: Image decoding sequence
-    accDescr: The network delivers compressed bytes to the image resource in the renderer. The header is parsed early, giving intrinsic dimensions so layout can reserve space. When the image needs to be drawn, the paint step records a draw command referencing the image without decoding it. During rasterization, a raster worker asks the decode cache for the image at the needed scale. On a miss, the decoder parses the format, decodes into a pixel buffer, applies colour conversion and stores the result in the decode cache. The raster worker draws it into tiles, the compositor builds the frame, and the GPU presents it.
-    participant Net as Network
-    participant Res as Image resource (renderer)
-    participant Main as Main thread (layout, paint)
-    participant Rast as Raster worker
-    participant Dec as Decoder + decode cache
-    participant GPU as Compositor / GPU
-    Net->>Res: Compressed bytes (chunks)
-    Res->>Res: Sniff format, parse header
-    Res->>Main: Intrinsic size known, invalidate layout
-    Net->>Res: Remaining bytes
-    Main->>Main: Layout, then paint records draw-image op
-    Main->>GPU: Commit display list to compositor
-    GPU->>Rast: Rasterize tiles that contain the image
-    Rast->>Dec: Need image at target scale
-    Dec->>Dec: Decode bitstream to pixel buffer
-    Dec->>Dec: Colour-convert, cache decoded bitmap
-    Dec-->>Rast: Decoded pixels
-    Rast-->>GPU: Rastered tiles or textures
-    GPU->>GPU: Composite and present frame
-```
+<Excalidraw
+  name="modern-web-image-optimization-formats-delivery-decoding-and-rendering/image-decoding-sequence"
+  title="Image decoding sequence"
+  description="The network delivers compressed bytes to the image resource in the renderer. The header is parsed early, giving intrinsic dimensions so layout can reserve space. When the image needs to be drawn, the paint step records a draw command referencing the image without decoding it. During rasterization, a raster worker asks the decode cache for the image at the needed scale. On a miss, the decoder parses the format, decodes into a pixel buffer, applies colour conversion and stores the result in the decode cache. The raster worker draws it into tiles, the compositor builds the frame, and the GPU presents it."
+/>
 
 The diagram reflects Chromium's architecture, which is a documented **implementation detail**: paint records a reference to the image, and the actual decode happens during rasterization through the compositor's `ImageDecodeCache`, with decode tasks run on worker threads ([Chromium source: `cc/tiles/image_decode_cache.h`](https://chromium.googlesource.com/chromium/src.git/+/main/cc/tiles/image_decode_cache.h)). Firefox decodes images off the main thread on its own decode pool. WebKit has its own asynchronous image decoding paths. The standards say nothing about threads.
 
@@ -1657,18 +1537,11 @@ Once layout is done, the image's role in the [rendering pipeline](/blog/inside-t
 
 **Animations and transforms.** Animating `transform` or `opacity` on an image that has its own compositor layer is cheap: the compositor moves or fades an existing texture without re-rastering. Scaling an image up with `transform: scale()` magnifies the existing raster, which can look blurry until the browser re-rasters at the new scale (engines differ on when they do). Animating `width`, `height` or `object-position` forces layout or paint and re-raster on each frame, which is much more expensive for large images. For zoom effects in galleries, consider rastering a larger source up front, or animating `transform` and swapping to a higher-resolution image when the animation ends.
 
-```mermaid title="Browser image rendering pipeline"
-flowchart LR
-    accTitle: Browser image rendering pipeline
-    accDescr: The decoded image provides intrinsic size and aspect ratio. Together with HTML width and height attributes and CSS, layout computes the box. Paint records a draw image command with object-fit and object-position applied as source and destination rectangles and clipping. Rasterization fetches decoded pixels from the decode cache, resamples them to device pixels at the current DPR and writes tiles or textures. The compositor applies transforms and opacity and presents the frame.
-    A["Header parsed<br/>intrinsic size + ratio"] --> C["Layout<br/>box size + position"]
-    B["width/height attrs<br/>CSS sizing, aspect-ratio"] --> C
-    C --> D["Paint<br/>draw-image op:<br/>object-fit, object-position, clip"]
-    E["Decode cache<br/>bitmap at needed scale"] --> F
-    D --> F["Raster<br/>resample to device px<br/>(CSS px × DPR)"]
-    F --> G["Composite<br/>transform, opacity, layers"]
-    G --> H["Frame presented"]
-```
+<Excalidraw
+  name="modern-web-image-optimization-formats-delivery-decoding-and-rendering/browser-image-rendering-pipeline"
+  title="Browser image rendering pipeline"
+  description="The decoded image provides intrinsic size and aspect ratio. Together with HTML width and height attributes and CSS, layout computes the box. Paint records a draw image command with object-fit and object-position applied as source and destination rectangles and clipping. Rasterization fetches decoded pixels from the decode cache, resamples them to device pixels at the current DPR and writes tiles or textures. The compositor applies transforms and opacity and presents the frame."
+/>
 
 ## Image optimization and Core Web Vitals
 
@@ -1683,18 +1556,11 @@ Images (including `<image>` inside SVG, video poster images and CSS background i
 3. **Resource load duration**: the time to download the image. This is a **bytes and network** problem.
 4. **Element render delay**: from the end of the download until the image is painted. This is a **rendering** problem.
 
-```mermaid title="Image loading and LCP"
-flowchart LR
-    accTitle: Image loading and LCP
-    accDescr: LCP for an image is the sum of four parts. TTFB is improved by server and CDN work. Resource load delay is caused by late discovery, lazy loading or low priority, and is fixed by putting the img in the HTML, preloading, fetchpriority high and not lazy-loading. Resource load duration is caused by too many bytes or slow delivery, and is fixed with correct srcset and sizes, efficient formats and quality, and CDN caching. Element render delay is caused by render-blocking CSS and JavaScript, client-side rendering, hidden elements and decode, and is fixed by reducing blocking resources and rendering on the server.
-    T["TTFB"] --> D["Resource load delay"]
-    D --> R["Resource load duration"]
-    R --> E["Element render delay"]
-    E --> LCP(["LCP"])
-    D -.- D1["Late discovery: CSS bg, JS-rendered<br/>loading=lazy, low priority<br/>Fix: img in HTML, preload,<br/>fetchpriority=high"]
-    R -.- R1["Too many bytes, slow CDN<br/>Fix: srcset + sizes, format,<br/>quality, edge caching"]
-    E -.- E1["Blocking CSS/JS, hydration,<br/>hidden until JS, decode<br/>Fix: fewer blocking resources,<br/>SSR, no JS gating"]
-```
+<Excalidraw
+  name="modern-web-image-optimization-formats-delivery-decoding-and-rendering/image-loading-and-lcp"
+  title="Image loading and LCP"
+  description="LCP for an image is the sum of four parts. TTFB is improved by server and CDN work. Resource load delay is caused by late discovery, lazy loading or low priority, and is fixed by putting the img in the HTML, preloading, fetchpriority high and not lazy-loading. Resource load duration is caused by too many bytes or slow delivery, and is fixed with correct srcset and sizes, efficient formats and quality, and CDN caching. Element render delay is caused by render-blocking CSS and JavaScript, client-side rendering, hidden elements and decode, and is fixed by reducing blocking resources and rendering on the server."
+/>
 
 How each image technique maps to the sub-parts:
 
@@ -1818,23 +1684,11 @@ With a handful of images, you can generate every variant at build time. With mil
 
 ### Architecture
 
-```mermaid title="Image CDN architecture"
-flowchart LR
-    accTitle: Image CDN architecture
-    accDescr: The browser requests a transformation URL with width, quality and format parameters and sends an Accept header. The CDN edge normalizes the request into a cache key including path, allowed parameters and a format bucket derived from Accept. On an edge cache hit it responds immediately. On a miss, it may check a regional or shield cache, then a transformation service fetches the master image from origin storage, which has its own cache of originals, decodes it, resizes, crops and encodes it, and stores the derivative in the transformation cache. The response carries Cache-Control, Content-Type and Vary headers and is cached at the edge and in the browser.
-    B["Browser<br/>GET /img/p/123.jpg?w=800&q=auto&f=auto<br/>Accept: image/avif,image/webp,..."] --> E["CDN edge"]
-    E --> K["Normalize request<br/>to cache key:<br/>path + allowed params<br/>+ format bucket"]
-    K --> H{"Edge cache hit?"}
-    H -->|"yes"| RESP["Response<br/>Content-Type: image/avif<br/>Cache-Control, Vary"]
-    H -->|"no"| S{"Shield / regional<br/>cache hit?"}
-    S -->|"yes"| RESP
-    S -->|"no"| T["Transformation service<br/>decode, resize, crop,<br/>encode AVIF/WebP/JPEG"]
-    T --> O["Origin storage<br/>masters, e.g. object store"]
-    O --> T
-    T --> TC["Transformation cache"]
-    TC --> RESP
-    RESP --> B
-```
+<Excalidraw
+  name="modern-web-image-optimization-formats-delivery-decoding-and-rendering/image-cdn-architecture"
+  title="Image CDN architecture"
+  description="The browser requests a transformation URL with width, quality and format parameters and sends an Accept header. The CDN edge normalizes the request into a cache key including path, allowed parameters and a format bucket derived from Accept. On an edge cache hit it responds immediately. On a miss, it may check a regional or shield cache, then a transformation service fetches the master image from origin storage, which has its own cache of originals, decodes it, resizes, crops and encodes it, and stores the derivative in the transformation cache. The response carries Cache-Control, Content-Type and Vary headers and is cached at the edge and in the browser."
+/>
 
 The pieces:
 
@@ -2856,38 +2710,11 @@ The image download, the only part that file size affects directly, is 700 ms of 
 
 The lifecycle of an image, revisited as an architecture:
 
-```mermaid title="Complete image optimization architecture"
-flowchart TB
-    accTitle: Complete image optimization architecture
-    accDescr: A master image goes through an encoding pipeline that resizes, colour-converts, strips metadata and encodes AVIF, WebP and JPEG variants at calibrated qualities. An image CDN transforms on demand, negotiates format with normalized Accept buckets, and caches at the edge with long cache lifetimes. Server-rendered HTML contains the img or picture with srcset, sizes, width and height, fetchpriority high for the LCP image and lazy loading for the rest, plus preloads only for late-discovered images. In the browser, the preload scanner discovers images, candidate selection uses sizes and DPR, the scheduler prioritizes requests, the HTTP cache serves repeats, decoding produces bitmaps, layout uses reserved aspect ratios, and paint, raster and compositing produce the frame. Each stage maps to metrics: bytes and discovery to LCP, reserved space to CLS, and decode and main-thread work to INP.
-    subgraph Source["Source and encoding"]
-        M["Master image<br/>high quality, large"] --> P["Pipeline: orient, resize,<br/>colour, strip metadata"]
-        P --> V["Variants: AVIF / WebP / JPEG<br/>widths × calibrated quality"]
-    end
-    subgraph Edge["Delivery"]
-        V --> CDN["Image CDN<br/>on-demand transform,<br/>Accept buckets, width allowlist"]
-        CDN --> EC["Edge + transform caches<br/>immutable, hashed URLs"]
-    end
-    subgraph Markup["Server-rendered markup"]
-        H["img / picture<br/>srcset + sizes + width/height<br/>LCP: fetchpriority=high, eager<br/>rest: loading=lazy"]
-        PL["Preload only if<br/>late-discovered"]
-    end
-    subgraph Browser["Browser"]
-        D["Preload scanner<br/>discovery"] --> S["Candidate selection<br/>sizes × DPR, type, media"]
-        S --> Q["Prioritized fetch"]
-        Q --> HC{"HTTP cache"}
-        HC --> DEC["Decode<br/>pixels × 4 bytes"]
-        DEC --> LAY["Layout<br/>reserved aspect-ratio"]
-        LAY --> PR["Paint, raster,<br/>composite"]
-    end
-    H --> D
-    PL --> Q
-    HC -->|"miss"| EC
-    PR --> PIX(["Visible pixels"])
-    PIX -.- LCPm["LCP: discovery, priority,<br/>bytes, render delay"]
-    LAY -.- CLSm["CLS: reserved space"]
-    DEC -.- INPm["INP: decode, swaps,<br/>main-thread image work"]
-```
+<Excalidraw
+  name="modern-web-image-optimization-formats-delivery-decoding-and-rendering/complete-image-optimization-architecture"
+  title="Complete image optimization architecture"
+  description="A master image goes through an encoding pipeline that resizes, colour-converts, strips metadata and encodes AVIF, WebP and JPEG variants at calibrated qualities. An image CDN transforms on demand, negotiates format with normalized Accept buckets, and caches at the edge with long cache lifetimes. Server-rendered HTML contains the img or picture with srcset, sizes, width and height, fetchpriority high for the LCP image and lazy loading for the rest, plus preloads only for late-discovered images. In the browser, the preload scanner discovers images, candidate selection uses sizes and DPR, the scheduler prioritizes requests, the HTTP cache serves repeats, decoding produces bitmaps, layout uses reserved aspect ratios, and paint, raster and compositing produce the frame. Each stage maps to metrics: bytes and discovery to LCP, reserved space to CLS, and decode and main-thread work to INP."
+/>
 
 Each layer has a distinct responsibility:
 

@@ -6,6 +6,7 @@ tags: [browsers, security, networking]
 ---
 
 import Note from '../../components/Note.astro';
+import Excalidraw from '../../components/Excalidraw.astro';
 
 Every tab you open runs code written by strangers. A news site pulls in ad scripts from a dozen vendors, a dashboard embeds a third-party chart widget, and a phishing page you clicked by accident sits in the tab next to your online banking. All of that code runs in the same browser that holds your session cookies, your saved passwords and your locally stored data.
 
@@ -43,30 +44,11 @@ Some of these the browser blocks outright, some it blocks only partially, and so
 
 The browser enforces isolation at two levels. At the **logical level**, every document, worker and stored item is labelled with an **origin**, and APIs check that label before handing over data. At the **process level**, modern browsers also put different sites in different operating-system processes (Chromium's Site Isolation, Firefox's Fission), so that a memory-reading bug or a Spectre-style side channel in one renderer cannot read another site's memory. The specifications define the logical rules. The process model is an implementation detail that varies by browser and platform, and the [Chromium process model documentation](https://chromium.googlesource.com/chromium/src/+/main/docs/process_model_and_site_isolation.md) describes one design in detail.
 
-```mermaid title="Where each mechanism sits"
-flowchart LR
-    accTitle: Where each mechanism sits
-    accDescr: Two documents from different origins run in separate renderer processes. Each document's CSP restricts what that document may load and execute. When one document requests data from another origin's server, the browser's network layer attaches cookies according to cookie rules, sends the request, and the SOP and CORS check decides whether the response is handed to the calling script. CORP, COEP and COOP add further checks on embedding and on window relationships.
-    subgraph RA["Renderer: app.example"]
-        A["Document<br/>origin https://app.example"]
-        CSPA["CSP of app.example<br/>what may this page load and run?"]
-        A --- CSPA
-    end
-    subgraph RB["Renderer: evil.example"]
-        B["Document<br/>origin https://evil.example"]
-    end
-    subgraph NET["Browser process / network service"]
-        CK["Cookie rules<br/>SameSite, Secure, partitioning"]
-        SOP["SOP + CORS check<br/>may the caller read this response?"]
-        CORP["CORP / COEP check<br/>may this be embedded here?"]
-    end
-    B -- "fetch https://api.app.example" --> CK
-    CK --> S[("api.app.example<br/>server")]
-    S -- "response + CORS headers" --> SOP
-    SOP -- "allowed: body exposed<br/>blocked: network error" --> B
-    S -. "no-cors embed" .-> CORP
-    A -. "COOP decides whether<br/>window handles survive" .- B
-```
+<Excalidraw
+  name="the-browser-security-model-same-origin-policy-cors-and-csp/where-each-mechanism-sits"
+  title="Where each mechanism sits"
+  description="Two documents from different origins run in separate renderer processes. Each document's CSP restricts what that document may load and execute. When one document requests data from another origin's server, the browser's network layer attaches cookies according to cookie rules, sends the request, and the SOP and CORS check decides whether the response is handed to the calling script. CORP, COEP and COOP add further checks on embedding and on window relationships."
+/>
 
 Keep this picture in mind: CSP is a policy a page applies **to itself**, SOP and CORS govern **reading another origin's responses**, and cookie rules govern **what credentials travel with a request**. They answer different questions, which is why you need all of them.
 
@@ -359,30 +341,11 @@ Vary: Origin
 
 The browser checks that the preflight response has a **2xx status** (a redirect fails the preflight), that the origin matches, that the requested method is listed in **`Access-Control-Allow-Methods`** (safelisted methods are implicitly allowed), and that every requested header is listed in **`Access-Control-Allow-Headers`**. Header names are compared case-insensitively. Only then does it send the real request, which must itself pass the normal CORS check.
 
-```mermaid title="A preflighted CORS request"
-sequenceDiagram
-    accTitle: A preflighted CORS request
-    accDescr: Script on app.example.com calls fetch with PUT and JSON. The browser checks its preflight cache. On a miss, it sends OPTIONS with Origin and Access-Control-Request headers, without cookies. If the server's response is 2xx and allows the origin, method and headers, the browser caches the result and sends the real PUT with credentials. The server responds, the browser checks Access-Control-Allow-Origin again, and exposes the response to script. If the preflight fails, the real request is never sent and fetch rejects.
-    participant JS as Script on app.example.com
-    participant B as Browser
-    participant S as api.example.net
-    JS->>B: fetch PUT /v1/orders/42 with JSON body and Authorization
-    B->>B: Not simple: method PUT, non-safelisted headers
-    B->>B: Look up preflight cache for origin, URL, credentials mode
-    alt Cache miss
-        B->>S: OPTIONS /v1/orders/42 with Origin and Access-Control-Request-Method and Headers, no cookies
-        S-->>B: 204 with Allow-Origin, Allow-Methods, Allow-Headers, Max-Age 600
-        alt Preflight passes
-            B->>B: Store result for up to 600 seconds, subject to browser cap
-        else Preflight fails
-            B-->>JS: Reject with TypeError, real request never sent
-        end
-    end
-    B->>S: PUT /v1/orders/42 with Origin, body and credentials if requested
-    S-->>B: 200 with Access-Control-Allow-Origin
-    B->>B: CORS check on the actual response
-    B-->>JS: Response exposed to script
-```
+<Excalidraw
+  name="the-browser-security-model-same-origin-policy-cors-and-csp/a-preflighted-cors-request"
+  title="A preflighted CORS request"
+  description="Script on app.example.com calls fetch with PUT and JSON. The browser checks its preflight cache. On a miss, it sends OPTIONS with Origin and Access-Control-Request headers, without cookies. If the server's response is 2xx and allows the origin, method and headers, the browser caches the result and sends the real PUT with credentials. The server responds, the browser checks Access-Control-Allow-Origin again, and exposes the response to script. If the preflight fails, the real request is never sent and fetch rejects."
+/>
 
 **`Access-Control-Max-Age`** tells the browser how long, in seconds, it may cache the preflight result. Without it, the Fetch Standard default is 5 seconds. Browsers cap the value: Chromium at 7200 seconds (2 hours) and Firefox at 86400 seconds (24 hours). These caps are implementation details and have changed over time. The cache is keyed by origin, **full URL** and credentials mode, so `PUT /v1/orders/42` and `PUT /v1/orders/43` each need their own preflight. APIs with ID-in-path routes and short or missing `Max-Age` can end up doubling their request count.
 
@@ -695,23 +658,11 @@ Cross-site request forgery exploits **ambient authority**: the browser attaches 
 
 A form POST is a simple request, so there is no preflight, and SOP does not stop requests. The attacker never reads the response and does not need to.
 
-```mermaid title="CSRF and the checks that stop it"
-sequenceDiagram
-    accTitle: CSRF and the checks that stop it
-    accDescr: The user visits evil.example, which auto-submits a form to bank.example. The browser decides whether to attach the session cookie based on its SameSite attribute. If attached, the server receives a request with Origin evil.example and Sec-Fetch-Site cross-site. A server checking the CSRF token, Origin header or Fetch Metadata rejects it with 403. Without those checks, the transfer succeeds even though evil.example can never read the response.
-    participant U as User browser
-    participant E as evil.example
-    participant B as bank.example
-    U->>E: GET / (user is still logged in to bank.example)
-    E-->>U: Page with auto-submitting form to bank.example
-    U->>U: Cookie check: SameSite Strict or Lax means no cookie on cross-site POST
-    U->>B: POST /transfer with Origin evil.example and Sec-Fetch-Site cross-site, cookie only if SameSite None
-    alt Server validates token, Origin or Sec-Fetch-Site
-        B-->>U: 403 Forbidden
-    else No server-side CSRF defence and cookie attached
-        B-->>U: 200 Transfer complete, response unreadable by evil.example
-    end
-```
+<Excalidraw
+  name="the-browser-security-model-same-origin-policy-cors-and-csp/csrf-and-the-checks-that-stop-it"
+  title="CSRF and the checks that stop it"
+  description="The user visits evil.example, which auto-submits a form to bank.example. The browser decides whether to attach the session cookie based on its SameSite attribute. If attached, the server receives a request with Origin evil.example and Sec-Fetch-Site cross-site. A server checking the CSRF token, Origin header or Fetch Metadata rejects it with 403. Without those checks, the transfer succeeds even though evil.example can never read the response."
+/>
 
 The defences, roughly in the order of the [OWASP CSRF Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html):
 
@@ -1149,49 +1100,11 @@ For a CSP violation, the console message names the blocked URL and the **effecti
 
 Here is how the pieces combine for a single page, `https://app.example.com`, that embeds a third-party widget, calls its own API and a partner API, and is visited by a user who also has an attacker's page open.
 
-```mermaid title="Which mechanism makes which decision"
-flowchart TB
-    accTitle: Which mechanism makes which decision
-    accDescr: The document at app.example.com is constrained by its own CSP for every script, style, frame and connection it loads. Its fetches to api.partner.net pass cookie rules, then the server response passes the CORS check before script can read it. Subresources embedded under COEP must pass CORP or CORS. The document's COOP decides whether the attacker's window can keep a handle to it. COOP plus COEP makes the document cross-origin isolated, unlocking SharedArrayBuffer. The attacker's page at evil.example is blocked by SOP from reading app data, by CORS from reading API responses, by frame-ancestors from framing the app, and by SameSite cookies and server CSRF checks from forging authenticated writes.
-    subgraph APP["Document: https://app.example.com"]
-        DOC["Page scripts and DOM"]
-        CSP["CSP<br/>may this page load or run X?"]
-        DOC --> CSP
-    end
-    subgraph EVIL["Document: https://evil.example"]
-        ATK["Attacker script"]
-    end
-    subgraph BROWSER["Browser enforcement"]
-        SOP["SOP<br/>frames, storage, canvas, response reads"]
-        COOKIE["Cookie rules<br/>SameSite (site), Secure, partitioning"]
-        CORS["CORS check<br/>may the caller read this response?"]
-        CORP["CORP<br/>may this resource be embedded here?"]
-        COEP["COEP<br/>did every embed opt in?"]
-        COOP["COOP<br/>do window handles survive?"]
-        ISO["Cross-origin isolation<br/>crossOriginIsolated, SharedArrayBuffer"]
-    end
-    subgraph SERVERS["Servers"]
-        API["api.example.com<br/>authN, authZ, CSRF checks"]
-        PARTNER["api.partner.net<br/>sends CORS headers"]
-        CDN["cdn.widget.net<br/>sends CORP header"]
-    end
-    CSP -- "connect-src allows" --> COOKIE
-    COOKIE --> API
-    COOKIE --> PARTNER
-    PARTNER -- "Access-Control-Allow-Origin" --> CORS
-    CORS -- "pass: body readable" --> DOC
-    CSP -- "script-src / img-src allows" --> COEP
-    COEP --> CORP
-    CDN -- "Cross-Origin-Resource-Policy" --> CORP
-    CORP -- "pass: resource used" --> DOC
-    COOP --> ISO
-    COEP --> ISO
-    ATK -. "read app frame or storage" .-> SOP
-    ATK -. "read API response" .-> CORS
-    ATK -. "frame the app" .-> FA["CSP frame-ancestors<br/>on app's response"]
-    ATK -. "forged POST" .-> COOKIE
-    ATK -. "window.open handle" .-> COOP
-```
+<Excalidraw
+  name="the-browser-security-model-same-origin-policy-cors-and-csp/which-mechanism-makes-which-decision"
+  title="Which mechanism makes which decision"
+  description="The document at app.example.com is constrained by its own CSP for every script, style, frame and connection it loads. Its fetches to api.partner.net pass cookie rules, then the server response passes the CORS check before script can read it. Subresources embedded under COEP must pass CORP or CORS. The document's COOP decides whether the attacker's window can keep a handle to it. COOP plus COEP makes the document cross-origin isolated, unlocking SharedArrayBuffer. The attacker's page at evil.example is blocked by SOP from reading app data, by CORS from reading API responses, by frame-ancestors from framing the app, and by SameSite cookies and server CSRF checks from forging authenticated writes."
+/>
 
 Each security decision belongs to exactly one mechanism:
 

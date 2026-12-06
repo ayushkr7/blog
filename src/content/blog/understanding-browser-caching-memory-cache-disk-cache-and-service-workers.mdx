@@ -6,6 +6,7 @@ tags: [browsers, networking, performance]
 ---
 
 import Note from '../../components/Note.astro';
+import Excalidraw from '../../components/Excalidraw.astro';
 
 Open the Network panel in Chrome DevTools, reload a page a few times, and the Size column fills up with labels: `(memory cache)`, `(disk cache)`, `(ServiceWorker)`, a status of `304`, sometimes a plain byte count. They look like answers, but they raise more questions than they settle. Why did the logo come from memory on one reload and from disk on the next? Why did a script that was "cached" still produce a request? Why does a user keep seeing last week's JavaScript after a deploy when the developer's own browser shows the new version?
 
@@ -121,26 +122,10 @@ The Fetch Standard describes the processing in layers. Simplified, and leaving o
 
 Notice what is absent from that list: "memory cache" and "disk cache". The standards define an HTTP cache without saying where its bytes live. Browser engines then add their own optimizations in front of and underneath that logical cache.
 
-```mermaid title="How a request finds its response"
-flowchart TD
-    A["Request initiated<br/>parser, CSS, fetch(), navigation"] --> MC{"Engine has a reusable<br/>in-memory copy?"}
-    MC -- "yes (implementation-specific)" --> DEL["Deliver to requesting context"]
-    MC -- no --> SW{"Page controlled by a<br/>Service Worker?"}
-    SW -- yes --> FE["fetch event dispatched"]
-    FE --> RW{"respondWith() called?"}
-    RW -- "yes, from Cache Storage<br/>or synthesized" --> DEL
-    RW -- "yes, via fetch() inside the SW" --> HC
-    RW -- no --> HC
-    SW -- no --> HC{"HTTP cache lookup"}
-    HC -- "fresh hit" --> DEL
-    HC -- "stale hit" --> COND["Conditional request<br/>If-None-Match / If-Modified-Since"]
-    COND -- "304 Not Modified" --> UPD["Update stored headers,<br/>reuse stored body"]
-    COND -- "200 OK" --> STORE
-    HC -- miss --> NET["Network request"]
-    NET --> STORE["Store if cacheable"]
-    UPD --> DEL
-    STORE --> DEL
-```
+<Excalidraw
+  name="understanding-browser-caching-memory-cache-disk-cache-and-service-workers/how-a-request-finds-its-response"
+  title="How a request finds its response"
+/>
 
 The first diamond deserves a caveat. In Chromium, an engine-level in-memory reuse can happen before the Service Worker is consulted for some subresources in a document that already loaded the same resource, because the resource is already present in the renderer and does not need to be fetched at all. Whether that happens, and for which resource types, is implementation behaviour, not something the standards promise. The rest of the diagram follows the Fetch Standard.
 
@@ -418,23 +403,10 @@ The `Age` header is what makes CDN caching and browser caching compose correctly
 
 **Stale responses.** Once `current_age >= freshness_lifetime`, the response is stale. A cache may then validate it (the normal case); serve it stale if `stale-while-revalidate` or `stale-if-error` allows it, or, for a disconnected cache without `must-revalidate`, under RFC 9111 §4.2.4; or redisplay it for history navigation. RFC 9111 §6 notes that a user agent's history mechanism is not a cache, so it may show a previously retrieved representation without regard to freshness. Browsers commonly use this latitude for back/forward navigations that miss the bfcache, preferring stored responses even when stale.
 
-```mermaid title="How the HTTP cache decides whether to contact the server"
-flowchart TD
-    R["Request arrives at HTTP cache"] --> M{"Stored response matches<br/>key and Vary?"}
-    M -- no --> N["Forward to network"]
-    M -- yes --> NC{"no-cache on response<br/>or request?"}
-    NC -- yes --> V["Send conditional request"]
-    NC -- no --> F{"current_age less than<br/>freshness_lifetime?"}
-    F -- yes --> S["Serve stored response,<br/>no network traffic"]
-    F -- no --> SWR{"Within stale-while-revalidate<br/>window?"}
-    SWR -- yes --> SS["Serve stale now,<br/>revalidate in background"]
-    SWR -- no --> HV{"Has a validator?<br/>ETag or Last-Modified"}
-    HV -- yes --> V
-    HV -- no --> N
-    V --> R304{"Server response"}
-    R304 -- "304 Not Modified" --> U["Freshen stored headers,<br/>serve stored body"]
-    R304 -- "200 OK" --> RP["Replace stored response,<br/>serve new body"]
-```
+<Excalidraw
+  name="understanding-browser-caching-memory-cache-disk-cache-and-service-workers/how-the-http-cache-decides-whether-to-contact-the-server"
+  title="How the HTTP cache decides whether to contact the server"
+/>
 
 ### Validators and conditional requests
 
@@ -471,20 +443,10 @@ The server then responds with one of:
 - **`304 Not Modified`**: no body. It carries the headers that would have accompanied a `200` and that affect caching (`Cache-Control`, `ETag`, `Expires`, `Date`, `Vary`, `Content-Location`). The cache uses them to _freshen_ the stored response (RFC 9111 §4.3.4), resetting its age and possibly giving it a new lifetime, and serves the stored body.
 - **`200 OK`**: a complete new response, which replaces the stored one.
 
-```mermaid title="A conditional GET and its two outcomes"
-sequenceDiagram
-    participant B as Browser HTTP cache
-    participant S as Origin server
-    Note over B: Stored /app.css with ETag "v41",<br/>max-age=600, now stale
-    B->>S: GET /app.css with If-None-Match "v41"
-    alt Unchanged
-        S-->>B: 304 Not Modified, ETag "v41", max-age=600, no body
-        Note over B: Freshen stored headers and reuse stored body,<br/>fresh again for 600 s
-    else Changed
-        S-->>B: 200 OK, ETag "v42", max-age=600, full body
-        Note over B: Replace the stored entry
-    end
-```
+<Excalidraw
+  name="understanding-browser-caching-memory-cache-disk-cache-and-service-workers/a-conditional-get-and-its-two-outcomes"
+  title="A conditional GET and its two outcomes"
+/>
 
 Here is the full exchange as it appears on the wire:
 
@@ -617,19 +579,10 @@ The lifecycle is the part of Service Workers that surprises people most, and it 
 
 **8. Redundancy and unregistration.** A worker that fails to install, or that is replaced by a newer activated version, becomes `redundant`. `registration.unregister()` removes the registration; the current worker keeps controlling existing pages until they close, and future navigations are uncontrolled. Unregistering does _not_ delete Cache Storage; caches belong to the origin, not to the registration.
 
-```mermaid title="The Service Worker lifecycle"
-stateDiagram-v2
-    [*] --> Installing: register or byte-different update found
-    Installing --> Redundant: install promise rejects
-    Installing --> Installed: install waitUntil resolves
-    Installed --> Activating: no clients use the old worker
-    Installed --> Activating: skipWaiting called
-    Activating --> Activated: activate waitUntil resolves
-    Activated --> Activated: fetch, message, push events
-    Activated --> Redundant: replaced by a newer version
-    Activated --> Redundant: unregistered and clients gone
-    Redundant --> [*]
-```
+<Excalidraw
+  name="understanding-browser-caching-memory-cache-disk-cache-and-service-workers/the-service-worker-lifecycle"
+  title="The Service Worker lifecycle"
+/>
 
 ### The key event APIs
 
@@ -965,15 +918,10 @@ A _strategy_ is a policy for one class of request: where to look first, what to 
 
 Check Cache Storage; if a response is there, return it. Otherwise fetch from the network, store the result and return it.
 
-```mermaid title="Cache First"
-flowchart LR
-    P["Page request"] --> SW["Service Worker"]
-    SW --> C{"In Cache Storage?"}
-    C -- yes --> R1["Return cached response"]
-    C -- no --> N["fetch from network"]
-    N --> S["Store copy in cache"]
-    S --> R2["Return network response"]
-```
+<Excalidraw
+  name="understanding-browser-caching-memory-cache-disk-cache-and-service-workers/cache-first"
+  title="Cache First"
+/>
 
 - **Use it for** content-hashed static assets (`app.3f9a1c.js`, fonts, versioned images), where a URL's content never changes, so a cached copy is by definition correct.
 - **Freshness.** None, by design. A cached response is served until code deletes it. For a URL whose content can change (`/styles.css` without a hash), Cache First will serve the old version until the worker version changes and its cache is replaced.
@@ -984,16 +932,10 @@ flowchart LR
 
 Try the network; on success, update the cache and return the network response. If the network fails (or takes too long, if you add a timeout), return the cached copy.
 
-```mermaid title="Network First"
-flowchart LR
-    P["Page request"] --> SW["Service Worker"]
-    SW --> N{"Network request<br/>succeeds?"}
-    N -- yes --> S["Update cache"]
-    S --> R1["Return network response"]
-    N -- "no or timeout" --> C{"In Cache Storage?"}
-    C -- yes --> R2["Return cached response"]
-    C -- no --> F["Offline fallback page"]
-```
+<Excalidraw
+  name="understanding-browser-caching-memory-cache-disk-cache-and-service-workers/network-first"
+  title="Network First"
+/>
 
 - **Use it for** HTML documents and frequently updated data, where the latest version matters but something is better than nothing when offline.
 - **Freshness.** As fresh as the network allows, with one subtlety discussed below: the `fetch()` inside the worker goes through the HTTP cache.
@@ -1004,21 +946,10 @@ flowchart LR
 
 Return the cached response immediately if there is one, and in parallel fetch a fresh one to update the cache for next time. If nothing is cached, wait for the network.
 
-```mermaid title="Stale While Revalidate"
-sequenceDiagram
-    participant P as Page
-    participant SW as Service Worker
-    participant C as Cache Storage
-    participant N as Network
-    P->>SW: GET /api/time.json
-    SW->>C: match request
-    C-->>SW: cached response, possibly stale
-    SW-->>P: cached response, immediately
-    SW->>N: fetch request in background
-    N-->>SW: fresh response
-    SW->>C: put fresh response
-    Note over P,C: The next request gets the refreshed copy
-```
+<Excalidraw
+  name="understanding-browser-caching-memory-cache-disk-cache-and-service-workers/stale-while-revalidate"
+  title="Stale While Revalidate"
+/>
 
 - **Use it for** content where a slightly stale response is acceptable and speed matters: avatars, non-critical API data, configuration, article lists.
 - **Freshness.** Always one request behind. The user sees the version from the previous visit.
@@ -1263,22 +1194,10 @@ A frontend build is a set of files that must be used together: an HTML document 
 5. **Purge the CDN for HTML** (and other stable-URL files) after publishing. Hashed assets never need purging.
 6. **Roll back by republishing old HTML.** Because old assets were kept, a rollback is just pointing the HTML back at the previous build's asset URLs, which are still present and probably still cached by most users.
 
-```mermaid title="Cache invalidation during a frontend deployment"
-sequenceDiagram
-    participant D as Deploy pipeline
-    participant CDN as CDN and origin storage
-    participant B as Browser HTTP cache
-    participant U as User tab
-    D->>CDN: Upload app.B7x2.js and chunks, keep app.A1f9.js
-    D->>CDN: Publish new index.html referencing app.B7x2.js
-    D->>CDN: Purge cached index.html
-    U->>B: Navigate to /
-    B->>CDN: Conditional GET / with If-None-Match
-    CDN-->>B: 200 OK, new index.html
-    B->>CDN: GET app.B7x2.js, a cache miss for the new URL
-    CDN-->>B: 200 OK, max-age=31536000, immutable
-    Note over U: Old tabs still load app.A1f9.js chunks,<br/>which remain available
-```
+<Excalidraw
+  name="understanding-browser-caching-memory-cache-disk-cache-and-service-workers/cache-invalidation-during-a-frontend-deployment"
+  title="Cache invalidation during a frontend deployment"
+/>
 
 ### Old tabs and version skew
 
@@ -1883,30 +1802,10 @@ The answer is a sequence of decisions made by different parties:
 4. **The network** (possibly a CDN, which runs its own shared-cache logic) returns a `200` or a `304`, and the HTTP cache stores or freshens its entry on the way back.
 5. **Your code**, if a worker is involved, may store the result in Cache Storage for future requests.
 
-```mermaid title="The complete request lifecycle"
-flowchart TD
-    A["Request initiated by parser,<br/>CSS, script or navigation"] --> MEM{"Reusable in-memory copy<br/>in this process?"}
-    MEM -- "yes, engine-specific" --> OUT["Deliver to requesting context"]
-    MEM -- no --> CTRL{"Controlled by a<br/>Service Worker?"}
-    CTRL -- no --> HTTP
-    CTRL -- yes --> EVT["fetch event runs application code"]
-    EVT --> APP{"Strategy for this route"}
-    APP -- "cache hit in Cache Storage" --> OUT
-    APP -- "not handled" --> HTTP
-    APP -- "fetch() from the worker" --> HTTP{"HTTP cache lookup<br/>key, partition, Vary"}
-    HTTP -- "fresh" --> OUT2["Serve stored response"]
-    HTTP -- "stale with validator" --> COND["Conditional request"]
-    HTTP -- "miss" --> NET["Network, possibly via CDN"]
-    COND --> NET
-    NET -- "304" --> FRESHEN["Freshen stored headers,<br/>reuse stored body"]
-    NET -- "200" --> STORE["Store response if allowed"]
-    FRESHEN --> OUT2
-    STORE --> OUT2
-    OUT2 --> BACK{"Did a worker make this fetch?"}
-    BACK -- no --> OUT
-    BACK -- yes --> PUT["Worker may put a copy<br/>in Cache Storage"]
-    PUT --> OUT
-```
+<Excalidraw
+  name="understanding-browser-caching-memory-cache-disk-cache-and-service-workers/the-complete-request-lifecycle"
+  title="The complete request lifecycle"
+/>
 
 The exact path depends on whether a Service Worker controls the page, on the request's type and cache mode, on the response's caching headers, and on browser implementation details that the standards deliberately leave open. That is why a DevTools label is an observation, not a policy: it tells you what happened to this request in this browser at this moment.
 

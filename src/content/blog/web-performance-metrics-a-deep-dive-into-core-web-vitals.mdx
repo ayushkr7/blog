@@ -6,6 +6,7 @@ tags: [performance, browsers, core-web-vitals, javascript, react]
 ---
 
 import Note from '../../components/Note.astro';
+import Excalidraw from '../../components/Excalidraw.astro';
 
 Ask ten engineers how fast a page is and you will get ten different numbers. One quotes the `load` event, another the server response time, a third the Lighthouse score, and a fourth says "it feels slow on my phone". All four are measuring something real, and none of them alone describes what the user experienced.
 
@@ -253,32 +254,11 @@ The four sum exactly to LCP. For a text LCP element (no resource), load delay an
 
 web.dev suggests that, on a well-optimized page, TTFB and resource load duration each take roughly 40% of LCP, while load delay and render delay each stay under about 10%. Load delay and render delay are "waste": time when the browser could have been fetching or painting the image but was not.
 
-```mermaid title="The LCP critical path for an image element"
-sequenceDiagram
-    accTitle: The LCP critical path for an image element
-    accDescr: The user starts a navigation. The browser connects to the server and requests the HTML, and the first byte arrives, which ends TTFB. The HTML parser and preload scanner process the document and discover the hero image, which ends the resource load delay. The browser requests the image from the CDN and the last byte arrives, which ends the resource load duration. The browser then waits for render-blocking CSS, decodes the image, runs style and layout, paints and presents a frame. That frame is LCP, and the time since the image finished loading is the element render delay.
-    participant U as User
-    participant B as Browser main thread
-    participant N as Network
-    participant S as Origin server
-    participant C as Image CDN
-    U->>B: Navigate to product page
-    B->>N: DNS, TCP, TLS
-    N->>S: GET /product/42
-    S-->>B: First byte of HTML
-    Note over B,S: 1. TTFB
-    B->>B: Parse HTML, preload scanner runs ahead
-    B->>B: Discover hero image URL
-    Note over B: 2. Resource load delay
-    B->>C: GET hero.avif
-    C-->>B: Last byte of image
-    Note over B,C: 3. Resource load duration
-    B->>B: Wait for render-blocking CSS
-    B->>B: Decode image
-    B->>B: Style, layout, paint, composite
-    B-->>U: Frame presented with hero image
-    Note over B,U: 4. Element render delay, then LCP
-```
+<Excalidraw
+  name="web-performance-metrics-a-deep-dive-into-core-web-vitals/the-lcp-critical-path-for-an-image-element"
+  title="The LCP critical path for an image element"
+  description="The user starts a navigation. The browser connects to the server and requests the HTML, and the first byte arrives, which ends TTFB. The HTML parser and preload scanner process the document and discover the hero image, which ends the resource load delay. The browser requests the image from the CDN and the last byte arrives, which ends the resource load duration. The browser then waits for render-blocking CSS, decodes the image, runs style and layout, paints and presents a frame. That frame is LCP, and the time since the image finished loading is the element render delay."
+/>
 
 #### Finding the guilty sub-part
 
@@ -804,27 +784,11 @@ A big DOM makes steps 2, 3 and 5 expensive. An update that touches the class on 
 
 Presentation delay also includes waiting: if another task gets scheduled before the rendering opportunity, the frame waits for it.
 
-```mermaid title="The three phases of one interaction"
-sequenceDiagram
-    accTitle: The three phases of one interaction
-    accDescr: The user taps a button while a timer task from a third-party script is running on the main thread. The tap event waits in the queue until that task finishes, which is the input delay. Then pointerdown, pointerup and click listeners run along with their microtasks, which is the processing duration. Then the browser runs requestAnimationFrame callbacks, style recalculation, layout and paint on the main thread, commits to the compositor, which rasterizes and presents the frame. That span is the presentation delay. The interaction's latency, reported as the event duration, is the sum of the three phases.
-    participant U as User
-    participant Q as Task queue
-    participant M as Main thread
-    participant C as Compositor and GPU
-    Note over M: Third-party timer task already running
-    U->>Q: Tap at t0, input event queued
-    Q-->>M: Task ends, event dispatched
-    Note over U,M: Phase 1. Input delay
-    M->>M: pointerdown, pointerup, click listeners
-    M->>M: Microtasks and synchronous re-render
-    Note over M: Phase 2. Processing duration
-    M->>M: rAF callbacks, style, layout, paint
-    M->>C: Commit
-    C->>C: Raster and composite
-    C-->>U: Next frame presented
-    Note over M,C: Phase 3. Presentation delay
-```
+<Excalidraw
+  name="web-performance-metrics-a-deep-dive-into-core-web-vitals/the-three-phases-of-one-interaction"
+  title="The three phases of one interaction"
+  description="The user taps a button while a timer task from a third-party script is running on the main thread. The tap event waits in the queue until that task finishes, which is the input delay. Then pointerdown, pointerup and click listeners run along with their microtasks, which is the processing duration. Then the browser runs requestAnimationFrame callbacks, style recalculation, layout and paint on the main thread, commits to the compositor, which rasterizes and presents the frame. That span is the presentation delay. The interaction's latency, reported as the event duration, is the sum of the three phases."
+/>
 
 You can compute the phases for a single event entry:
 
@@ -1409,25 +1373,11 @@ In 2021 the definition changed to use **session windows** ([web.dev: Evolving CL
 
 So CLS is "the worst burst of instability", not the total. A page with a 0.08 burst during load and five scattered 0.02 shifts over the next ten minutes has a CLS of 0.08.
 
-```mermaid title="Grouping layout shifts into session windows"
-flowchart LR
-    accTitle: Grouping layout shifts into session windows
-    accDescr: Six layout shifts over time. Shifts at 0.4 s scoring 0.05, 0.9 s scoring 0.08 and 1.6 s scoring 0.02 are each less than one second apart, so they form window one with a total of 0.15. A gap of more than one second follows. Shifts at 4.0 s scoring 0.03 and 4.5 s scoring 0.01 form window two with 0.04. A shift at 9.0 s scoring 0.06 forms window three. CLS is the largest window total, 0.15, and not the sum of all shifts, which would be 0.25.
-    subgraph W1["Window 1: total 0.15"]
-        direction LR
-        S1["0.4 s<br/>0.05"] --> S2["0.9 s<br/>0.08"] --> S3["1.6 s<br/>0.02"]
-    end
-    subgraph W2["Window 2: total 0.04"]
-        direction LR
-        S4["4.0 s<br/>0.03"] --> S5["4.5 s<br/>0.01"]
-    end
-    subgraph W3["Window 3: total 0.06"]
-        S6["9.0 s<br/>0.06"]
-    end
-    W1 -- "gap over 1 s" --> W2
-    W2 -- "gap over 1 s" --> W3
-    W3 --> CLS["CLS = max of windows = 0.15<br/>not the sum 0.25"]
-```
+<Excalidraw
+  name="web-performance-metrics-a-deep-dive-into-core-web-vitals/grouping-layout-shifts-into-session-windows"
+  title="Grouping layout shifts into session windows"
+  description="Six layout shifts over time. Shifts at 0.4 s scoring 0.05, 0.9 s scoring 0.08 and 1.6 s scoring 0.02 are each less than one second apart, so they form window one with a total of 0.15. A gap of more than one second follows. Shifts at 4.0 s scoring 0.03 and 4.5 s scoring 0.01 form window two with 0.04. A shift at 9.0 s scoring 0.06 forms window three. CLS is the largest window total, 0.15, and not the sum of all shifts, which would be 0.25."
+/>
 
 In this example, the sum of all shifts is 0.25 ("needs improvement"), but CLS is 0.15. The 1 s gap rule and the 5 s cap together mean that one terrible loading sequence decides the metric, which matches how users remember it.
 
@@ -2084,22 +2034,11 @@ CrUX tells you how Chrome users experience your site, a month at a time, without
 
 ### The architecture
 
-```mermaid title="A self-hosted RUM pipeline"
-flowchart LR
-    accTitle: A self-hosted RUM pipeline
-    accDescr: In the browser, the web-vitals library observes LCP, INP and CLS with attribution. A small reporter adds context such as route, release, device class and connection, batches metrics in memory, and sends them with sendBeacon when the page is hidden. An analytics endpoint validates, samples and enriches the payload and writes rows to columnar storage. Aggregation queries compute percentiles by route, device, browser and release, which feed a dashboard and alert rules. Alerts notify the team when p75 crosses a budget with enough samples.
-    subgraph Browser
-        WV["web-vitals attribution build<br/>onLCP, onINP, onCLS, onFCP, onTTFB"]
-        R["Reporter<br/>adds route, release, device<br/>queues metrics"]
-        WV --> R
-    end
-    R -- "sendBeacon on visibilitychange hidden" --> E["Analytics endpoint<br/>validate, sample, enrich"]
-    E --> S[("Storage<br/>ClickHouse, BigQuery or Postgres")]
-    S --> A["Aggregation<br/>p75 by route, device,<br/>browser, release"]
-    A --> D["Dashboard"]
-    A --> AL["Alert rules<br/>budget breach with<br/>minimum sample size"]
-    AL --> N["Team notification"]
-```
+<Excalidraw
+  name="web-performance-metrics-a-deep-dive-into-core-web-vitals/a-self-hosted-rum-pipeline"
+  title="A self-hosted RUM pipeline"
+  description="In the browser, the web-vitals library observes LCP, INP and CLS with attribution. A small reporter adds context such as route, release, device class and connection, batches metrics in memory, and sends them with sendBeacon when the page is hidden. An analytics endpoint validates, samples and enriches the payload and writes rows to columnar storage. Aggregation queries compute percentiles by route, device, browser and release, which feed a dashboard and alert rules. Alerts notify the team when p75 crosses a budget with enough samples."
+/>
 
 ### Browser-side instrumentation with web-vitals
 
@@ -2659,32 +2598,11 @@ Every change should be checked against all three metrics.
 
 The three metrics observe the same pipeline from three angles:
 
-```mermaid title="How the browser pipeline maps to the Core Web Vitals"
-flowchart TB
-    accTitle: How the browser pipeline maps to the Core Web Vitals
-    accDescr: The network delivers HTML, CSS, JavaScript, images and fonts. The main thread parses HTML, builds the CSSOM, runs JavaScript tasks and microtasks, and runs rendering updates of style, layout and paint. The compositor rasterizes and presents frames. LCP is derived from paint and present events for the largest element, and is influenced by the network and render blocking. User input enters the task queues, runs event handlers on the main thread and ends at the next presented frame, which is INP. Layout comparing each frame with the previous one produces layout shift entries, which become CLS. Long tasks and long animation frames on the main thread affect all three metrics.
-    NET["Network<br/>HTML, CSS, JS, images, fonts"]
-    subgraph MAIN["Main thread"]
-        PARSE["HTML parser and preload scanner"]
-        CSSOM["CSSOM"]
-        TASKS["JS tasks and microtasks<br/>hydration, handlers, third parties"]
-        RENDER["Rendering update<br/>rAF, style, layout, paint"]
-    end
-    COMP["Compositor and GPU<br/>raster, composite, present"]
-    INPUT["User input<br/>click, tap, key"]
-    NET --> PARSE
-    NET --> CSSOM
-    PARSE --> TASKS
-    CSSOM --> RENDER
-    TASKS --> RENDER
-    RENDER --> COMP
-    INPUT --> TASKS
-    COMP --> LCP["LCP<br/>largest element presented"]
-    COMP --> INP["INP<br/>input to next presented frame"]
-    RENDER --> CLS["CLS<br/>layout positions compared frame to frame"]
-    TASKS -. "long tasks delay" .-> LCP
-    TASKS -. "long tasks delay" .-> INP
-```
+<Excalidraw
+  name="web-performance-metrics-a-deep-dive-into-core-web-vitals/how-the-browser-pipeline-maps-to-the-core-web-vitals"
+  title="How the browser pipeline maps to the Core Web Vitals"
+  description="The network delivers HTML, CSS, JavaScript, images and fonts. The main thread parses HTML, builds the CSSOM, runs JavaScript tasks and microtasks, and runs rendering updates of style, layout and paint. The compositor rasterizes and presents frames. LCP is derived from paint and present events for the largest element, and is influenced by the network and render blocking. User input enters the task queues, runs event handlers on the main thread and ends at the next presented frame, which is INP. Layout comparing each frame with the previous one produces layout shift entries, which become CLS. Long tasks and long animation frames on the main thread affect all three metrics."
+/>
 
 - **Loading (LCP)** depends on how quickly the network delivers the right bytes in the right order, and how quickly the main thread can render once they arrive. It is governed by discovery, priority, bytes and render blocking.
 - **Responsiveness (INP)** depends on whether the main thread is free when input arrives, how much work the input triggers, and how expensive the resulting frame is to produce. It is governed by the event loop.
