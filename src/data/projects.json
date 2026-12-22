@@ -4,17 +4,7 @@
     "name": "Track Your Tasks",
     "description": "An installable productivity progressive web app for projects, tasks, time tracking and Pomodoro focus sessions, synced across your devices.",
     "status": "active",
-    "stack": [
-      "Next.js",
-      "React",
-      "TypeScript",
-      "Tailwind CSS",
-      "TanStack Query",
-      "Zustand",
-      "Node.js",
-      "Express",
-      "Supabase"
-    ],
+    "stack": ["Next.js", "TypeScript", "Tailwind CSS", "TanStack Query", "Zustand", "Node.js", "Express", "Supabase"],
     "year": 2026,
     "updated": "2026-12-22",
     "demo": "https://trackyourtasks.krayush-ak.workers.dev/"
@@ -22,9 +12,9 @@
   {
     "id": "solveproblemset",
     "name": "solveproblemset",
-    "description": "A DSA and competitive-programming practice tracker. Build personalised problem sets from Codeforces, LeetCode, Striver's sheets, NeetCode's Blind 75 or your own Excel sheet, time every problem, and pick up where you left off.",
+    "description": "A DSA and competitive-programming practice tracker. Build personalised problem sets from Codeforces, LeetCode, popular sheets or your own Excel sheet, time every problem, and pick up where you left off.",
     "status": "active",
-    "stack": ["Next.js", "React", "TypeScript", "Base UI"],
+    "stack": ["Next.js", "TypeScript", "Base UI"],
     "year": 2026,
     "updated": "2026-11-05",
     "demo": "https://solveproblemset.com",

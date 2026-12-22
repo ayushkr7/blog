@@ -16,8 +16,8 @@ const latest = posts.slice(0, 5);
     <p class="intro__prompt">$ cat ~/about.txt</p>
     <h1 class="intro__title">Notes on software engineering and the systems behind it.</h1>
     <p class="intro__lead">
-      I’m {about.name}, a {about.role} writing about software engineering, with a focus on web applications and how they work
-      under the hood.
+      I’m {about.name.split(' ')[0]}, a {about.role} writing about software engineering, with a focus on web applications
+      and how they work under the hood.
     </p>
     <div class="intro__links">
       <a class="intro__primary" href={withBase('/about/')}>
@@ -62,7 +62,7 @@ const latest = posts.slice(0, 5);
   }
 
   .intro__title {
-    max-width: 640px;
+    max-width: 680px;
     margin: 0;
     font-size: 32px;
     line-height: 1.15;
@@ -71,7 +71,7 @@ const latest = posts.slice(0, 5);
   }
 
   .intro__lead {
-    max-width: 580px;
+    max-width: 620px;
     margin: 20px 0 0;
     font-size: 16px;
     line-height: 1.65;
