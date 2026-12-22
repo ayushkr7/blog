@@ -3,19 +3,20 @@
 :root {
   color-scheme: light;
 
-  --bg: #fbfbfa;
-  --surface: #f0f0ec;
+  --bg: #f5f4f0;
+  --surface: #ebeae5;
   --card: #ffffff;
+  --tile: #fbfaf8;
   --field: #ffffff;
   --panel: #ffffff;
-  --foot: #fbfbfa;
-  --code: #f3f3f0;
-  --hover: #f3f3f0;
+  --foot: #f5f4f0;
+  --code: #edece7;
+  --hover: #ecebe6;
   --text: #16171a;
   --body: #2a2c31;
   --muted: #5e6168;
-  --border: #e4e4e0;
-  --border-strong: #c9c9c3;
+  --border: #dfded8;
+  --border-strong: #c6c5be;
   --accent: #2b50d6;
   --accent-ink: #ffffff;
   --live: #2e8a4a;
@@ -49,6 +50,7 @@ html[data-header-hidden] {
   --bg: #0f1012;
   --surface: #1a1c20;
   --card: #131417;
+  --tile: #131417;
   --field: #141518;
   --panel: #16181b;
   --foot: #131417;

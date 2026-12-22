@@ -11,7 +11,7 @@ import { Copy as copyIconNode } from 'lucide';
 const palette = {
   light: {
     fg: '#16171A',
-    bg: '#F3F3F0',
+    bg: '#EDECE7',
     comment: '#6A6E75',
     keyword: '#8237B8',
     string: '#2B7339',
